@@ -90,3 +90,12 @@
   .series-card:hover,.psp-card:hover,.btn:hover:not(:disabled){transform:none!important}
   .series-media img,.psp-media img{transform:none!important}
 }
+
+/* GAV v5 candidate: high-contrast global search and touch-friendly links */
+.global-search{max-width:44rem;margin:0 auto 1rem}
+.global-results{display:grid;gap:.5rem;margin:0 0 1.25rem}
+.global-result{display:block;padding:.75rem 1rem;border:1px solid #d9b56f;border-radius:.6rem;color:#fff;background:#142638;text-decoration:none;overflow-wrap:anywhere}
+.global-result:hover,.global-result:focus-visible{outline:2px solid #e4c785;outline-offset:2px}
+
+.series-media picture{display:block;width:100%;height:100%}
+.series-media picture img{width:100%;height:100%;object-fit:cover}

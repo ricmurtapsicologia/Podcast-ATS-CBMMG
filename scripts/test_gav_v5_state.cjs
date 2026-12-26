@@ -1,0 +1,18 @@
+const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
+const values=new Map(); const fn=()=>{}; const window={};
+const ctx={window,document:{readyState:"loading",body:null,querySelector:()=>null,addEventListener:fn},localStorage:{getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v)},URL,Date,JSON,Number,String,Math,Array,Object,Map,console};
+vm.createContext(ctx);
+for(const file of ['content-manifest.js','app.js'])vm.runInContext(fs.readFileSync(file,'utf8'),ctx);
+const {storage,manifest}=window.GAV_APP;
+assert.equal(manifest.series.reduce((n,s)=>n+(s.items?.length||s.itemCount),0),45);
+storage.set('psp-01',{completed:true,position:0});
+storage.set('psp-01',{completed:false,position:12});
+assert.equal(storage.get('psp-01').completed,true);
+assert.equal(storage.get('psp-01').position,12);
+assert.equal(storage.seriesStats(manifest.series[2]).completed,1);
+assert.equal(storage.seriesStats(manifest.series[2]).percent,10);
+storage.set('a1-001',{completed:true});storage.set('a1-001',{completed:false,position:17});
+assert.equal(storage.seriesStats(manifest.series[0]).completed,1);
+assert.equal(storage.get('a1-001').position,17);
+storage.setLast('1','a1-001');assert.equal(storage.getLast().itemId,'a1-001');
+console.log('PASS: 45 items; S1/PSP completion persistence, replay position, PSP percentage, last item.');

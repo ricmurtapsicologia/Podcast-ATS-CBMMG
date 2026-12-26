@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const RELEASE = "gav-learning-v4-20260902";
+  const RELEASE = "gav-learning-v5-candidate-20261226";
 
   const s1 = [
     ["a1-001","A1 001","Abordagem Técnica - comunicação que salva!","assets/audio/serie-1/a1-001-n3.mp3?v=n3-ptbr-native-20260901"],
@@ -28,20 +28,20 @@
   ].map(([id,code,title,url]) => ({id,code,title,url,type:"audio"}));
 
   const s2 = [
-    ["a2-000","A2 000","Desvendando as Engrenagens","assets/audio/serie-2/a2-000-n3.mp3?v=n3-cast-20260901c"],
-    ["a2-001","A2 001","O Suicídio ao Longo da História","assets/audio/serie-2/a2-001-n3.mp3?v=n3-cast-20260901c"],
-    ["a2-002","A2 002","Decisões no Caos: O Cérebro em Crise","assets/audio/serie-2/a2-002-n3.mp3?v=n3-cast-20260901c"],
-    ["a2-003","A2 003","Transtornos Mentais e o Peso do Sofrimento","assets/audio/serie-2/a2-003-n3.mp3?v=n3-cast-20260901c"],
+    ["a2-000","A2 000","Desvendando as Engrenagens","assets/audio/serie-2/a2-000-n3.mp3?v=n3-cast-20260901g"],
+    ["a2-001","A2 001","O Suicídio ao Longo da História","assets/audio/serie-2/a2-001-n3.mp3?v=n3-cast-20260901g"],
+    ["a2-002","A2 002","Decisões no Caos: O Cérebro em Crise","assets/audio/serie-2/a2-002-n3.mp3?v=n3-cast-20260901g"],
+    ["a2-003","A2 003","Transtornos Mentais e o Peso do Sofrimento","assets/audio/serie-2/a2-003-n3.mp3?v=n3-cast-20260901g"],
     ["a2-004","A2 004","Maria e as Sombras da Depressão","assets/audio/serie-2/a2-004-n3.mp3?v=n3-cast-20260901c"],
     ["a2-005","A2 005","Cláudio e os Ciclos da Bipolaridade","assets/audio/serie-2/a2-005-n3.mp3?v=n3-cast-20260901c"],
     ["a2-006","A2 006","Fernanda e o Labirinto da Cocaína","assets/audio/serie-2/a2-006-n3.mp3?v=n3-cast-20260901c"],
     ["a2-007","A2 007","Programa em Foco - Saúde Mental: Júlia e o Desafio do Borderline","assets/audio/serie-2/a2-007-n3.mp3?v=n3-cast-20260901c"],
     ["a2-008","A2 008","Programa em Foco - Saúde Mental: Dra. Sara e os Transtornos de Personalidade","assets/audio/serie-2/a2-008-n3.mp3?v=n3-cast-20260901c"],
     ["a2-009","A2 009","Dona Lurdes, Mônica e os Desafios da Esquizofrenia","assets/audio/serie-2/a2-009-n3.mp3?v=n3-cast-20260901c"],
-    ["a2-010","A2 010","As Vulnerabilidades Invisíveis: Um Olhar Filosófico e Social","assets/audio/serie-2/a2-010-n3.mp3?v=n3-cast-20260901c"],
-    ["a2-011","A2 011","Quando as Emoções Dominam","assets/audio/serie-2/a2-011-n3.mp3?v=n3-cast-20260901c"],
-    ["a2-012","A2 012","A Ação Antes da Razão","assets/audio/serie-2/a2-012-n3.mp3?v=n3-cast-20260901c"],
-    ["a2-013","A2 013","Um Novo Olhar para as Engrenagens","assets/audio/serie-2/a2-013-n3.mp3?v=n3-cast-20260901c"]
+    ["a2-010","A2 010","As Vulnerabilidades Invisíveis: Um Olhar Filosófico e Social","assets/audio/serie-2/a2-010-n3.mp3?v=n3-cast-20260901g"],
+    ["a2-011","A2 011","Quando as Emoções Dominam","assets/audio/serie-2/a2-011-n3.mp3?v=n3-cast-20260901g"],
+    ["a2-012","A2 012","A Ação Antes da Razão","assets/audio/serie-2/a2-012-n3.mp3?v=n3-cast-20260901g"],
+    ["a2-013","A2 013","Um Novo Olhar para as Engrenagens","assets/audio/serie-2/a2-013-n3.mp3?v=n3-cast-20260901g"]
   ].map(([id,code,title,url]) => ({id,code,title,url,type:"audio"}));
 
   window.GAV_MANIFEST = Object.freeze({
@@ -51,19 +51,19 @@
         id:"1", slug:"serie-1", kind:"audio", status:"available",
         title:"Abordagem Técnica: comunicação que salva", shortTitle:"Abordagem Técnica",
         description:"Episódios voltados à comunicação operacional, aproximação, escuta e ferramentas de diálogo em ATS.",
-        image:"assets/img/series-1.jpg", alt:"Ampulheta como imagem simbólica da Série 1", items:Object.freeze(s1)
+        image:"assets/img/series-1.jpg", imageWebp:"assets/img/serie1-960.webp", imageSmall:"assets/img/serie1-480.webp", alt:"Cena editorial sobre comunicação e escuta em contexto de emergência", items:Object.freeze(s1)
       }),
       Object.freeze({
         id:"2", slug:"serie-2", kind:"audio", status:"available",
         title:"Engrenagens do comportamento suicida", shortTitle:"Engrenagens do comportamento",
         description:"Conteúdos de apoio para compreensão de fatores psicológicos, sociais e clínicos associados ao sofrimento em crise.",
-        image:"assets/img/series-2.jpg", alt:"Imagem simbólica sobre engrenagens e compreensão do comportamento", items:Object.freeze(s2)
+        image:"assets/img/series-2.jpg", imageWebp:"assets/img/serie2-960.webp", imageSmall:"assets/img/serie2-480.webp", alt:"Cena editorial sobre a complexidade do sofrimento e da saúde mental", items:Object.freeze(s2)
       }),
       Object.freeze({
         id:"3", slug:"serie-3", kind:"psp", status:"available",
         title:"Primeiros Socorros Psicológicos no Trabalho", shortTitle:"Primeiros Socorros Psicológicos",
         description:"Trilha baseada em PSP da OMS, adaptada à prevenção em saúde mental, apoio entre pares e autocuidado em profissionais de segurança e emergência.",
-        image:"assets/img/series-3.jpg", alt:"Profissional de emergência oferecendo presença e apoio a um colega", itemCount:10
+        image:"assets/img/series-3.jpg", imageWebp:"assets/img/serie3-960.webp", imageSmall:"assets/img/serie3-480.webp", alt:"Profissionais reunidos em cena editorial de apoio entre pares", itemCount:10
       })
     ])
   });

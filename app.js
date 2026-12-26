@@ -50,10 +50,11 @@
   let lastFocus = null;
   let activeSeries = null;
   let activeItem = null;
-  let audio = null;
-  let saveTick = 0;
+  let playerController = null;
   let searchQuery = "";
   let filterMode = "all";
+  let navigationEpoch = 0;
+  const normalize = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
 
   const storage = {
     get(itemId) {
@@ -73,11 +74,12 @@
     set(itemId, patch) {
       try {
         const current = this.get(itemId);
-        const next = {...current, ...patch};
+        const next = {...current, ...patch, completed: current.completed || Boolean(patch.completed)};
         localStorage.setItem(LS.ITEM(itemId), JSON.stringify(next));
         return next;
       } catch {
-        return {...this.get(itemId), ...patch};
+        const current = this.get(itemId);
+        return {...current, ...patch, completed: current.completed || Boolean(patch.completed)};
       }
     },
     setLast(seriesId, itemId) {
@@ -119,7 +121,7 @@
       } catch {}
     },
     seriesStats(series) {
-      const items = series.items || [];
+      const items = series.kind === "psp" ? Array.from({length:series.itemCount || 0}, (_,i)=>({id:`psp-${String(i+1).padStart(2,"0")}`})) : (series.items || []);
       if (!items.length) return {completed:0, started:0, total:series.itemCount || 0, percent:0};
       let completed = 0;
       let started = 0;
@@ -204,7 +206,7 @@
       card.className = "series-card";
       card.dataset.series = series.id;
       card.innerHTML = `
-        <div class="series-media"><img src="${series.image}" alt="${series.alt}" loading="lazy" decoding="async"><span class="series-badge">Série ${series.id}</span></div>
+        <div class="series-media"><picture>${series.imageWebp ? `<source type="image/webp" srcset="${series.imageSmall} 480w, ${series.imageWebp} 960w" sizes="(max-width: 640px) 100vw, 33vw">` : ""}<img src="${series.image}" alt="${series.alt}" loading="lazy" decoding="async"></picture><span class="series-badge">Série ${series.id}</span></div>
         <div class="series-body">
           <h3>${series.title}</h3>
           <p>${series.description}</p>
@@ -268,7 +270,7 @@
     if (filterMode === "progress" && (state.completed || state.position <= 1)) return false;
     if (filterMode === "completed" && !state.completed) return false;
     if (searchQuery) {
-      const haystack = `${item.code} ${item.title}`.toLocaleLowerCase("pt-BR");
+      const haystack = normalize(`${item.code} ${item.title}`);
       if (!haystack.includes(searchQuery)) return false;
     }
     return true;
@@ -286,10 +288,10 @@
         <label class="episode-search"><span>Buscar episódio</span><input type="search" id="episodeSearch" placeholder="Título, tema ou número" autocomplete="off"></label>
       </div>
       <div class="filter-row" role="group" aria-label="Filtrar episódios">
-        <button type="button" data-filter="all" class="filter-chip is-active">Todos</button>
-        <button type="button" data-filter="new" class="filter-chip">Não iniciados</button>
-        <button type="button" data-filter="progress" class="filter-chip">Em andamento</button>
-        <button type="button" data-filter="completed" class="filter-chip">Concluídos</button>
+        <button type="button" data-filter="all" aria-pressed="true" class="filter-chip is-active">Todos</button>
+        <button type="button" data-filter="new" aria-pressed="false" class="filter-chip">Não iniciados</button>
+        <button type="button" data-filter="progress" aria-pressed="false" class="filter-chip">Em andamento</button>
+        <button type="button" data-filter="completed" aria-pressed="false" class="filter-chip">Concluídos</button>
       </div>
       <section class="active-player" id="activePlayer" aria-labelledby="activeEpisodeTitle">
         <div class="active-player-copy">
@@ -297,7 +299,7 @@
           <h3 id="activeEpisodeTitle">Selecione um episódio</h3>
           <p id="activeEpisodeStatus">Escolha um item abaixo para começar ou retomar.</p>
         </div>
-        <audio id="seriesAudio" controls preload="none" aria-label="Player da série"></audio>
+        <div id="seriesPlayerMount"></div><label class="playback-speed">Velocidade <select id="speedSeries"><option value="0.75">0,75×</option><option value="1" selected>1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="2">2×</option></select></label>
         <div class="player-actions">
           <a id="downloadActive" class="text-action" href="#" download hidden>Baixar áudio</a>
           <button id="resetActive" class="text-action" type="button" hidden>Reiniciar episódio</button>
@@ -328,7 +330,7 @@
           <span class="episode-row-copy"><strong>${item.code}: ${item.title}</strong><span>${stateLabel(item)}</span></span>
           <span class="episode-row-action">${state.completed ? "Reouvir" : state.position > 1 ? "Continuar" : "Ouvir"}</span>
         </button>`;
-      $("button", row)?.addEventListener("click", () => selectAudioItem(series, item, {updateHash:true, focusPlayer:true}));
+      $("button", row)?.addEventListener("click", () => selectAudioItem(series, item, {updateHash:true, focusPlayer:true, play:true}));
       root.appendChild(row);
     });
     if (!visible.length) root.innerHTML = `<p class="empty-state">Nenhum episódio corresponde a este filtro.</p>`;
@@ -353,96 +355,53 @@
     }
   }
 
-  function attachAudioEvents(series) {
-    audio = $("#seriesAudio", dom.list);
-    if (!audio) return;
-    audio.addEventListener("loadedmetadata", () => {
-      if (!activeItem) return;
-      const state = storage.get(activeItem.id);
-      if (!state.completed && state.position > 1 && state.position < audio.duration - 2) audio.currentTime = state.position;
-      updateAudioPlayerUi(series, activeItem);
-    });
-    audio.addEventListener("play", () => {
-      if (!activeItem) return;
-      storage.set(activeItem.id, {completed:false, lastPlayedAt:new Date().toISOString()});
-      storage.setLast(series.id, activeItem.id);
-      updateHero();
-      renderSeries();
-      announce(`Reproduzindo ${activeItem.code}: ${activeItem.title}`);
-    });
-    audio.addEventListener("timeupdate", () => {
-      if (!activeItem || audio.paused || !Number.isFinite(audio.currentTime)) return;
-      const now = Date.now();
-      if (now - saveTick < 1400) return;
-      saveTick = now;
-      storage.set(activeItem.id, {position:audio.currentTime, completed:false, lastPlayedAt:new Date().toISOString()});
-      updateAudioPlayerUi(series, activeItem);
-    });
-    audio.addEventListener("pause", () => {
-      if (!activeItem || audio.ended) return;
-      storage.set(activeItem.id, {position:audio.currentTime || 0, completed:false, lastPlayedAt:new Date().toISOString()});
-      renderEpisodeRows(series);
-      updateHero();
-    });
-    audio.addEventListener("ended", () => {
-      if (!activeItem) return;
-      storage.set(activeItem.id, {position:0, completed:true, lastPlayedAt:new Date().toISOString()});
-      updateAudioPlayerUi(series, activeItem);
-      renderEpisodeRows(series);
-      renderSeries();
-      updateHero();
-      announce(`${activeItem.code} concluído. Próximo episódio disponível.`);
-    });
-    audio.addEventListener("error", () => {
-      const status = $("#activeEpisodeStatus", dom.list);
-      if (status) status.textContent = "Áudio temporariamente indisponível. Tente novamente em instantes.";
-      announce("Não foi possível carregar este áudio.");
-    });
+  function ensurePlayer() {
+    if (!playerController) playerController=window.GAV_createPlayer(storage);
+    return playerController;
   }
 
   function selectAudioItem(series, item, options = {}) {
-    if (!audio) return;
-    if (activeItem?.id === item.id && audio.src) {
-      if (options.focusPlayer) scrollTo($("#activePlayer", dom.list), "center");
-      return;
-    }
-    audio.pause();
-    activeItem = item;
-    const state = storage.get(item.id);
-    audio.src = item.url;
-    audio.preload = "metadata";
-    audio.load();
-    storage.setLast(series.id, item.id);
-    updateAudioPlayerUi(series, item);
-    renderEpisodeRows(series);
-    renderSeries();
-    updateHero();
-    if (options.updateHash) history.replaceState(null, "", `#serie-${series.id}/${item.id}`);
-    if (options.focusPlayer) scrollTo($("#activePlayer", dom.list), "center");
-    if (state.completed) announce(`${item.code} já foi concluído e está pronto para reouvir.`);
+    activeItem=item;
+    const controller=ensurePlayer();
+    controller.select({id:item.id,seriesId:series.id,url:item.url,play:options.play===true,onUpdate(event) {
+      if(activeSeries!==series || activeItem?.id!==item.id) return;
+      updateAudioPlayerUi(series,item);
+      if(event==="error" || event==="play-rejected") {
+        const status=$("#activeEpisodeStatus",dom.list);
+        if(status) status.textContent="Não foi possível reproduzir; tente novamente.";
+        return;
+      }
+      if(event!=="progress" && event!=="metadata") {renderEpisodeRows(series);renderSeries();updateHero();}
+      if(event==="play") announce("Reproduzindo "+item.code);
+      if(event==="ended") announce(item.code+" concluído.");
+    }});
+    updateAudioPlayerUi(series,item);
+    renderEpisodeRows(series); renderSeries(); updateHero();
+    if(options.updateHash) history.replaceState(null,"","#serie-"+series.id+"/"+item.id);
+    if(options.focusPlayer) scrollTo($("#activePlayer",dom.list),"center");
   }
 
   function bindAudioSeries(series) {
     filterMode = "all";
     searchQuery = "";
-    attachAudioEvents(series);
+    const controller=ensurePlayer();
+    controller.mount($("#seriesPlayerMount",dom.list),"seriesAudio","Player da série");
+    const speed=$("#speedSeries",dom.list); if(speed){speed.value=String(controller.rate);speed.addEventListener("change",e=>controller.speed(Number(e.target.value)));}
     const search = $("#episodeSearch", dom.list);
     search?.addEventListener("input", event => {
-      searchQuery = event.target.value.trim().toLocaleLowerCase("pt-BR");
+      searchQuery = normalize(event.target.value.trim());
       renderEpisodeRows(series);
     });
     $$('[data-filter]', dom.list).forEach(button => {
       button.addEventListener("click", () => {
         filterMode = button.dataset.filter || "all";
-        $$('[data-filter]', dom.list).forEach(candidate => candidate.classList.toggle("is-active", candidate === button));
+        $$('[data-filter]', dom.list).forEach(candidate => {candidate.classList.toggle("is-active", candidate === button); candidate.setAttribute("aria-pressed", String(candidate === button));});
         renderEpisodeRows(series);
       });
     });
     $("#resetActive", dom.list)?.addEventListener("click", () => {
-      if (!activeItem || !audio) return;
-      audio.pause();
-      audio.currentTime = 0;
-      storage.set(activeItem.id, {position:0, completed:false, lastPlayedAt:new Date().toISOString()});
+      if (!activeItem) return;
+      controller.reset();
       updateAudioPlayerUi(series, activeItem);
       renderEpisodeRows(series);
       renderSeries();
@@ -459,7 +418,7 @@
     renderEpisodeRows(series);
   }
 
-  async function renderPspSeries(series, targetItemId = null) {
+  async function renderPspSeries(series, targetItemId = null, epoch) {
     if (!window.GAV_PSP?.render) {
       dom.list.innerHTML = `<p class="empty-state">A trilha de PSP não pôde ser carregada.</p>`;
       announce("Falha ao carregar a trilha de PSP.");
@@ -469,7 +428,9 @@
       series,
       root: dom.list,
       storage,
+      controller:ensurePlayer(),
       targetItemId,
+      isCurrent: () => epoch === navigationEpoch,
       onStateChange() { renderSeries(); updateHero(); },
       onNavigate(itemId) {
         storage.setLast(series.id, itemId);
@@ -484,7 +445,8 @@
   async function openSeries(id, targetItemId = null, options = {}) {
     const series = seriesById[String(id)];
     if (!series || series.status !== "available") return;
-    if (audio) { audio.pause(); audio = null; }
+    const epoch = ++navigationEpoch;
+    playerController?.clear();
     activeSeries = series;
     activeItem = null;
     dom.panel?.classList.add("is-open");
@@ -501,7 +463,8 @@
       selectAudioItem(series, desired || resume || series.items[0], {updateHash:options.updateHash !== false, focusPlayer:false});
     } else {
       dom.list.innerHTML = `<p class="loading-state">Carregando trilha…</p>`;
-      await renderPspSeries(series, targetItemId);
+      try { await renderPspSeries(series, targetItemId, epoch); } catch { if(epoch===navigationEpoch) dom.list.textContent="Não foi possível carregar a trilha. Abra novamente para tentar."; }
+      if (epoch !== navigationEpoch) return;
       if (!targetItemId && options.updateHash !== false) history.replaceState(null, "", `#serie-${series.id}`);
     }
     announce(`${series.title} aberta.`);
@@ -509,8 +472,8 @@
   }
 
   function closeSeries() {
-    if (audio) audio.pause();
-    audio = null;
+    navigationEpoch++;
+    playerController?.clear();
     activeItem = null;
     activeSeries = null;
     dom.panel?.classList.remove("is-open");
@@ -521,7 +484,7 @@
   }
 
   function parseHash() {
-    const hash = decodeURIComponent(location.hash.replace(/^#/, ""));
+    let hash; try { hash = decodeURIComponent(location.hash.replace(/^#/, "")); } catch { return null; }
     const match = hash.match(/^serie-(\d)(?:\/([a-z0-9-]+))?$/i);
     if (!match) return null;
     return {seriesId:match[1], itemId:match[2] || null};
@@ -534,7 +497,34 @@
     return true;
   }
 
+  function bindGlobalSearch() {
+    const input = $("#globalSearch");
+    const results = $("#globalResults");
+    if (!input || !results) return;
+    let pspCards = [];
+    fetch("psp-cards.json").then(r => {if(!r.ok) throw Error(); return r.json();}).then(cards => {pspCards = cards; render();}).catch(()=>{});
+    function render() {
+      const q = normalize(input.value.trim());
+      results.replaceChildren();
+      if (!q) return;
+      const records = [...itemById.values(), ...pspCards.map((card,i)=>({series:seriesById["3"], item:{id:"psp-"+String(i+1).padStart(2,"0"),code:"PSP "+card.n,title:card.title,keywords:[card.phase,card.tag,card.objective].join(" ")}}))];
+      const found = records.filter(({series,item}) => q.split(/\s+/).every(token=>normalize([series.shortTitle,item.code,item.title,item.keywords].join(" ")).includes(token)));
+      const count = document.createElement("p");
+      count.textContent = found.length + " resultado(s)" + (!pspCards.length ? " — PSP ainda não disponível na busca." : "");
+      results.append(count);
+      found.forEach(({series,item})=>{
+        const link = document.createElement("a");
+        link.className = "global-result";
+        link.href = "#serie-"+series.id+"/"+item.id;
+        link.textContent = item.code+" · "+item.title;
+        results.append(link);
+      });
+    }
+    input.addEventListener("input",render);
+  }
+
   function bind() {
+    bindGlobalSearch();
     dom.aboutToggle?.addEventListener("click", () => setAbout(!dom.aboutContent.classList.contains("is-open")));
     dom.aboutOpen?.addEventListener("click", () => { setAbout(true); scrollTo($("#sobre")); });
     dom.back?.addEventListener("click", closeSeries);

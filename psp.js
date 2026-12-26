@@ -14,7 +14,7 @@
       cardsPromise = fetch("psp-cards.json", {cache:"no-store"}).then(response => {
         if (!response.ok) throw new Error("Não foi possível carregar os cards PSP.");
         return response.json();
-      });
+      }).catch(error => { cardsPromise = null; throw error; });
     }
     return cardsPromise;
   }
@@ -66,8 +66,9 @@
     return {completed, started, total:cards.length, percent:Math.round((completed / Math.max(1, cards.length)) * 100)};
   }
 
-  async function render({series, root, storage, targetItemId = null, onStateChange = () => {}, onNavigate = () => {}, onClose = () => {}, announce = () => {}}) {
+  async function render({series, root, storage, controller, targetItemId = null, onStateChange = () => {}, onNavigate = () => {}, onClose = () => {}, announce = () => {}, isCurrent = () => true}) {
     const cards = await loadCards();
+    if (!isCurrent()) return;
     const summary = stats(cards, storage);
     root.innerHTML = `
       <div class="learning-toolbar psp-learning-toolbar">
@@ -79,7 +80,7 @@
       </div>
       <section class="active-player psp-active-player" id="pspActivePlayer" aria-labelledby="pspPlayerTitle">
         <div class="active-player-copy"><span class="section-kicker">Microaula</span><h3 id="pspPlayerTitle">Selecione um card</h3><p id="pspPlayerStatus">Abra um card e escolha “Ouvir microaula”.</p></div>
-        <audio id="pspSharedAudio" controls preload="none" aria-label="Player das microaulas de PSP"></audio>
+        <div id="pspPlayerMount"></div><label class="playback-speed">Velocidade <select id="speedPsp"><option value="0.75">0,75×</option><option value="1" selected>1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="2">2×</option></select></label>
         <div class="player-actions"><button id="pspReset" class="text-action" type="button" hidden>Reiniciar microaula</button><button id="pspNext" class="btn secondary" type="button" hidden>Próximo card</button></div>
       </section>
       <div class="psp-path" aria-label="Estrutura da trilha">
@@ -94,14 +95,14 @@
       <div class="psp-references"><strong>Base técnica e escopo</strong><p>Conteúdo baseado no guia de Primeiros Socorros Psicológicos da OMS/WHO e na versão em português da OPAS. A aplicação ao apoio entre pares e à prevenção em saúde mental de profissionais de segurança e emergência é uma adaptação educacional deste projeto. <a href="https://www.who.int/publications-detail-redirect/9789241548205" target="_blank" rel="noopener noreferrer">OMS/WHO</a> • <a href="https://iris.paho.org/handle/10665.2/7676" target="_blank" rel="noopener noreferrer">OPAS/OMS</a>.</p></div>
       <div class="series-end-action"><button class="btn ghost" type="button" data-psp-close>Fechar esta trilha e voltar às séries</button></div>`;
 
-    const audio = root.querySelector("#pspSharedAudio");
+    controller.mount(root.querySelector("#pspPlayerMount"),"pspSharedAudio","Player das microaulas de PSP");
+    const speed=root.querySelector("#speedPsp"); if(speed){speed.value=String(controller.rate);speed.addEventListener("change",e=>controller.speed(Number(e.target.value)));}
     const title = root.querySelector("#pspPlayerTitle");
     const status = root.querySelector("#pspPlayerStatus");
     const reset = root.querySelector("#pspReset");
     const next = root.querySelector("#pspNext");
     let activeIndex = -1;
     let activeId = null;
-    let saveTick = 0;
 
     function updateSummary() {
       const current = stats(cards, storage);
@@ -160,15 +161,17 @@
       if (shouldScroll) card.scrollIntoView({behavior:reducedMotion() ? "auto" : "smooth", block:"start"});
     }
 
-    function selectAudio(index, shouldScroll = true) {
-      if (!audio || !cards[index]) return;
-      audio.pause();
-      activeIndex = index;
-      activeId = itemId(index);
-      const state = storage.get(activeId);
-      audio.src = audioUrl(index);
-      audio.preload = "metadata";
-      audio.load();
+    function selectAudio(index, shouldScroll = true, play = false) {
+      if (!cards[index] || !isCurrent()) return;
+      activeIndex=index; activeId=itemId(index);
+      const state=storage.get(activeId);
+      controller.select({id:activeId,seriesId:series.id,url:audioUrl(index),play,onUpdate(event) {
+        if(!isCurrent() || activeIndex!==index) return;
+        if(event==="error" || event==="play-rejected") {if(status)status.textContent="Não foi possível reproduzir; tente novamente.";return;}
+        updatePlayer(); if(event!=="progress" && event!=="metadata") updateSummary();
+        if(event==="play") announce("Reproduzindo Card "+cards[index].n);
+        if(event==="ended") announce("Card "+cards[index].n+" concluído.");
+      }});
       updatePlayer();
       onNavigate(activeId);
       if (shouldScroll) root.querySelector("#pspActivePlayer")?.scrollIntoView({behavior:reducedMotion() ? "auto" : "smooth", block:"center"});
@@ -190,53 +193,12 @@
       });
     });
 
-    root.querySelectorAll(".psp-listen").forEach((button, index) => button.addEventListener("click", () => selectAudio(index, true)));
+    root.querySelectorAll(".psp-listen").forEach((button, index) => button.addEventListener("click", () => selectAudio(index, true, true)));
     root.querySelector("[data-psp-close]")?.addEventListener("click", onClose);
 
-    audio?.addEventListener("loadedmetadata", () => {
-      if (!activeId) return;
-      const state = storage.get(activeId);
-      if (!state.completed && state.position > 1 && state.position < audio.duration - 2) audio.currentTime = state.position;
-      updatePlayer();
-    });
-    audio?.addEventListener("play", () => {
-      if (!activeId) return;
-      storage.set(activeId, {completed:false, lastPlayedAt:new Date().toISOString()});
-      updateSummary();
-      announce(`Reproduzindo Card ${cards[activeIndex].n}: ${cards[activeIndex].title}`);
-    });
-    audio?.addEventListener("timeupdate", () => {
-      if (!activeId || audio.paused || !Number.isFinite(audio.currentTime)) return;
-      const now = Date.now();
-      if (now - saveTick < 1400) return;
-      saveTick = now;
-      storage.set(activeId, {position:audio.currentTime, completed:false, lastPlayedAt:new Date().toISOString()});
-      updatePlayer();
-    });
-    audio?.addEventListener("pause", () => {
-      if (!activeId || audio.ended) return;
-      storage.set(activeId, {position:audio.currentTime || 0, completed:false, lastPlayedAt:new Date().toISOString()});
-      updateSummary();
-      updatePlayer();
-    });
-    audio?.addEventListener("ended", () => {
-      if (!activeId) return;
-      storage.set(activeId, {position:0, completed:true, lastPlayedAt:new Date().toISOString()});
-      updateSummary();
-      updatePlayer();
-      announce(`Card ${cards[activeIndex].n} concluído. Próximo card disponível.`);
-    });
-    audio?.addEventListener("error", () => {
-      if (status) status.textContent = "Microaula temporariamente indisponível. Tente novamente em instantes.";
-      announce("Não foi possível carregar esta microaula.");
-    });
     reset?.addEventListener("click", () => {
-      if (!activeId || !audio) return;
-      audio.pause();
-      audio.currentTime = 0;
-      storage.set(activeId, {position:0, completed:false, lastPlayedAt:new Date().toISOString()});
-      updateSummary();
-      updatePlayer();
+      if (!activeId || !isCurrent()) return;
+      controller.reset(); updateSummary(); updatePlayer();
     });
     next?.addEventListener("click", () => {
       if (activeIndex < 0 || activeIndex >= cards.length - 1) return;
