@@ -50,34 +50,40 @@
   let lastFocus = null;
   let activeSeries = null;
   let activeItem = null;
-  let audio = null;
-  let saveTick = 0;
+  let playerController = null;
   let searchQuery = "";
   let filterMode = "all";
+  let navigationEpoch = 0;
+  let pspCatalog = [];
+  let accessGranted = false;
+  let experienceBound = false;
+  const normalize = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
 
   const storage = {
     get(itemId) {
       try {
         const raw = localStorage.getItem(LS.ITEM(itemId));
-        if (!raw) return {position:0, completed:false, lastPlayedAt:null};
+        if (!raw) return {position:0, completed:false, lastPlayedAt:null,duration:0};
         const parsed = JSON.parse(raw);
         return {
           position: Math.max(0, Number(parsed.position) || 0),
           completed: Boolean(parsed.completed),
-          lastPlayedAt: parsed.lastPlayedAt || null
+          lastPlayedAt: parsed.lastPlayedAt || null,
+          duration: Number.isFinite(Number(parsed.duration)) ? Math.max(0,Number(parsed.duration)) : 0
         };
       } catch {
-        return {position:0, completed:false, lastPlayedAt:null};
+        return {position:0, completed:false, lastPlayedAt:null,duration:0};
       }
     },
     set(itemId, patch) {
       try {
         const current = this.get(itemId);
-        const next = {...current, ...patch};
+        const next = {...current, ...patch, completed: current.completed || Boolean(patch.completed)};
         localStorage.setItem(LS.ITEM(itemId), JSON.stringify(next));
         return next;
       } catch {
-        return {...this.get(itemId), ...patch};
+        const current = this.get(itemId);
+        return {...current, ...patch, completed: current.completed || Boolean(patch.completed)};
       }
     },
     setLast(seriesId, itemId) {
@@ -119,7 +125,7 @@
       } catch {}
     },
     seriesStats(series) {
-      const items = series.items || [];
+      const items = series.kind === "psp" ? Array.from({length:series.itemCount || 0}, (_,i)=>({id:`psp-${String(i+1).padStart(2,"0")}`})) : (series.items || []);
       if (!items.length) return {completed:0, started:0, total:series.itemCount || 0, percent:0};
       let completed = 0;
       let started = 0;
@@ -159,7 +165,7 @@
     dom.onboarding.classList.add("is-open");
     dom.onboarding.setAttribute("aria-hidden", "false");
     document.documentElement.style.overflow = "hidden";
-    window.setTimeout(() => dom.onboardStart?.focus(), 40);
+    window.setTimeout(() => { if (accessGranted && dom.onboarding?.classList.contains("is-open")) dom.onboardStart?.focus(); }, 40);
   }
 
   function closeOnboard() {
@@ -204,7 +210,7 @@
       card.className = "series-card";
       card.dataset.series = series.id;
       card.innerHTML = `
-        <div class="series-media"><img src="${series.image}" alt="${series.alt}" loading="lazy" decoding="async"><span class="series-badge">Série ${series.id}</span></div>
+        <div class="series-media"><picture>${series.imageWebp ? `<source type="image/webp" srcset="${series.imageSmall} 480w, ${series.imageWebp} 960w" sizes="(max-width: 640px) 100vw, 33vw">` : ""}<img src="${series.image}" alt="${series.alt}" loading="lazy" decoding="async"></picture><span class="series-badge">Série ${series.id}</span></div>
         <div class="series-body">
           <h3>${series.title}</h3>
           <p>${series.description}</p>
@@ -218,7 +224,42 @@
     });
   }
 
+  const durationFor = (id,state) => state.duration || manifest.durations?.[id] || 0;
+  function allStudyItems() {
+    const pspSeries=seriesById["3"];
+    return [...itemById.values(), ...Array.from({length:pspSeries.itemCount},(_,i)=>({
+      series:pspSeries,item:{id:"psp-"+String(i+1).padStart(2,"0"),code:"PSP "+String(i+1).padStart(2,"0"),title:pspCatalog[i]?.title || "Microaula "+(i+1)}
+    }))];
+  }
+  function studySnapshot() {
+    const entries=allStudyItems().map(record=>({...record,state:storage.get(record.item.id)}));
+    const history=entries.filter(({state})=>state.completed || state.position>1 || !!state.lastPlayedAt)
+      .sort((a,b)=>(Date.parse(b.state.lastPlayedAt)||0)-(Date.parse(a.state.lastPlayedAt)||0));
+    const completed=entries.filter(({state})=>state.completed).length;
+    const inProgress=history.filter(({state})=>!state.completed).length;
+    return {entries,history,completed,inProgress,total:entries.length};
+  }
+  function updateStudy() {
+    const summary=$("#studySummary"), history=$("#studyHistory"), resume=$("#studyResume");
+    if(!summary || !history || !resume) return;
+    const snapshot=studySnapshot();
+    summary.textContent=snapshot.completed+" de "+snapshot.total+" concluídos · "+snapshot.inProgress+" em andamento";
+    const bar=$("#studyProgress"); if(bar){bar.max=snapshot.total;bar.value=snapshot.completed;}
+    const last=storage.getLast();
+    const target=snapshot.entries.find(({series,item})=>series.id===last?.seriesId && item.id===last?.itemId) || snapshot.history[0];
+    resume.href=target?"#serie-"+target.series.id+"/"+target.item.id:"#series";
+    resume.textContent=target?"Retomar: "+target.item.code:"Iniciar os estudos";
+    history.replaceChildren();
+    if(!snapshot.history.length) {const p=document.createElement("li");p.textContent="Ainda não há histórico de escuta neste dispositivo.";history.append(p);return;}
+    snapshot.history.forEach(({series,item,state})=>{
+      const row=document.createElement("li"), link=document.createElement("a"), meta=document.createElement("span");
+      link.href="#serie-"+series.id+"/"+item.id;link.textContent=item.code+" — "+item.title;
+      meta.textContent=(state.completed?"Concluído":state.position>1?"Posição "+formatTime(state.position):"Iniciado")+(durationFor(item.id,state)>0?" · "+formatTime(durationFor(item.id,state)):"");
+      row.append(link,meta);history.append(row);
+    });
+  }
   function updateHero() {
+    updateStudy();
     const last = storage.getLast();
     const target = last?.itemId ? itemById.get(last.itemId) : null;
     if (last?.seriesId === "3" && last.itemId) {
@@ -268,7 +309,7 @@
     if (filterMode === "progress" && (state.completed || state.position <= 1)) return false;
     if (filterMode === "completed" && !state.completed) return false;
     if (searchQuery) {
-      const haystack = `${item.code} ${item.title}`.toLocaleLowerCase("pt-BR");
+      const haystack = normalize(`${item.code} ${item.title}`);
       if (!haystack.includes(searchQuery)) return false;
     }
     return true;
@@ -286,24 +327,26 @@
         <label class="episode-search"><span>Buscar episódio</span><input type="search" id="episodeSearch" placeholder="Título, tema ou número" autocomplete="off"></label>
       </div>
       <div class="filter-row" role="group" aria-label="Filtrar episódios">
-        <button type="button" data-filter="all" class="filter-chip is-active">Todos</button>
-        <button type="button" data-filter="new" class="filter-chip">Não iniciados</button>
-        <button type="button" data-filter="progress" class="filter-chip">Em andamento</button>
-        <button type="button" data-filter="completed" class="filter-chip">Concluídos</button>
+        <button type="button" data-filter="all" aria-pressed="true" class="filter-chip is-active">Todos</button>
+        <button type="button" data-filter="new" aria-pressed="false" class="filter-chip">Não iniciados</button>
+        <button type="button" data-filter="progress" aria-pressed="false" class="filter-chip">Em andamento</button>
+        <button type="button" data-filter="completed" aria-pressed="false" class="filter-chip">Concluídos</button>
       </div>
       <section class="active-player" id="activePlayer" aria-labelledby="activeEpisodeTitle">
         <div class="active-player-copy">
           <span class="section-kicker">Agora</span>
           <h3 id="activeEpisodeTitle">Selecione um episódio</h3>
-          <p id="activeEpisodeStatus">Escolha um item abaixo para começar ou retomar.</p>
+          <p id="activeEpisodeDuration" class="episode-duration">Duração disponível após carregar os metadados.</p><p id="activeEpisodeStatus">Escolha um item abaixo para começar ou retomar.</p>
         </div>
-        <audio id="seriesAudio" controls preload="none" aria-label="Player da série"></audio>
-        <div class="player-actions">
-          <a id="downloadActive" class="text-action" href="#" download hidden>Baixar áudio</a>
+        <div id="seriesPlayerMount"></div><label class="playback-speed">Velocidade <select id="speedSeries"><option value="0.75">0,75×</option><option value="1" selected>1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="2">2×</option></select></label>
+        <div class="player-actions"><button class="text-action" type="button" id="seekBack">Voltar 15 s</button><button class="text-action" type="button" id="seekForward">Avançar 15 s</button>
           <button id="resetActive" class="text-action" type="button" hidden>Reiniciar episódio</button>
           <button id="nextEpisode" class="btn secondary" type="button" hidden>Próximo episódio</button>
         </div>
       </section>
+      <details class="learning-details" id="episodeDetails"><summary>Conteúdo e revisão</summary>
+        <div id="episodeLearning" aria-label="Material complementar"></div>
+      </details>
       <div class="episode-index-head"><strong>Episódios</strong><span id="episodeResultCount"></span></div>
       <div class="episode-index" id="episodeIndex"></div>
       <div class="series-end-action"><button class="btn ghost" type="button" data-close-series>Fechar esta série e voltar às trilhas</button></div>`;
@@ -323,12 +366,12 @@
       row.className = `episode-row${activeItem?.id === item.id ? " is-active" : ""}${state.completed ? " is-complete" : ""}`;
       row.dataset.itemId = item.id;
       row.innerHTML = `
-        <button class="episode-select" type="button" data-item-id="${item.id}" aria-label="${state.completed ? "Reouvir" : state.position > 1 ? "Retomar" : "Ouvir"} ${item.code}: ${item.title}">
+        <button class="episode-select" type="button" data-item-id="${item.id}">
           <span class="episode-number">${String(originalIndex + 1).padStart(2, "0")}</span>
-          <span class="episode-row-copy"><strong>${item.code}: ${item.title}</strong><span>${stateLabel(item)}</span></span>
+          <span class="episode-row-copy"><strong>${item.code}: ${item.title}</strong><span>${stateLabel(item)}${durationFor(item.id,state) > 0 ? " · "+formatTime(durationFor(item.id,state)) : ""}</span></span>
           <span class="episode-row-action">${state.completed ? "Reouvir" : state.position > 1 ? "Continuar" : "Ouvir"}</span>
         </button>`;
-      $("button", row)?.addEventListener("click", () => selectAudioItem(series, item, {updateHash:true, focusPlayer:true}));
+      $("button", row)?.addEventListener("click", () => selectAudioItem(series, item, {updateHash:true, focusPlayer:true, play:true}));
       root.appendChild(row);
     });
     if (!visible.length) root.innerHTML = `<p class="empty-state">Nenhum episódio corresponde a este filtro.</p>`;
@@ -339,12 +382,11 @@
     const state = storage.get(item.id);
     const title = $("#activeEpisodeTitle", dom.list);
     const status = $("#activeEpisodeStatus", dom.list);
-    const download = $("#downloadActive", dom.list);
+    const duration=$("#activeEpisodeDuration",dom.list); if(duration)duration.textContent=durationFor(item.id,state)>0?"Duração: "+formatTime(durationFor(item.id,state)):"Duração disponível após carregar os metadados.";
     const reset = $("#resetActive", dom.list);
     const next = $("#nextEpisode", dom.list);
     if (title) title.textContent = `${item.code}: ${item.title}`;
     if (status) status.textContent = state.completed ? "Concluído. Você pode reouvir ou seguir para o próximo episódio." : state.position > 1 ? `Progresso salvo em ${formatTime(state.position)}.` : "Pronto para ouvir.";
-    if (download) { download.href = item.url; download.hidden = false; }
     if (reset) reset.hidden = !(state.completed || state.position > 1);
     const index = series.items.findIndex(candidate => candidate.id === item.id);
     if (next) {
@@ -353,96 +395,56 @@
     }
   }
 
-  function attachAudioEvents(series) {
-    audio = $("#seriesAudio", dom.list);
-    if (!audio) return;
-    audio.addEventListener("loadedmetadata", () => {
-      if (!activeItem) return;
-      const state = storage.get(activeItem.id);
-      if (!state.completed && state.position > 1 && state.position < audio.duration - 2) audio.currentTime = state.position;
-      updateAudioPlayerUi(series, activeItem);
-    });
-    audio.addEventListener("play", () => {
-      if (!activeItem) return;
-      storage.set(activeItem.id, {completed:false, lastPlayedAt:new Date().toISOString()});
-      storage.setLast(series.id, activeItem.id);
-      updateHero();
-      renderSeries();
-      announce(`Reproduzindo ${activeItem.code}: ${activeItem.title}`);
-    });
-    audio.addEventListener("timeupdate", () => {
-      if (!activeItem || audio.paused || !Number.isFinite(audio.currentTime)) return;
-      const now = Date.now();
-      if (now - saveTick < 1400) return;
-      saveTick = now;
-      storage.set(activeItem.id, {position:audio.currentTime, completed:false, lastPlayedAt:new Date().toISOString()});
-      updateAudioPlayerUi(series, activeItem);
-    });
-    audio.addEventListener("pause", () => {
-      if (!activeItem || audio.ended) return;
-      storage.set(activeItem.id, {position:audio.currentTime || 0, completed:false, lastPlayedAt:new Date().toISOString()});
-      renderEpisodeRows(series);
-      updateHero();
-    });
-    audio.addEventListener("ended", () => {
-      if (!activeItem) return;
-      storage.set(activeItem.id, {position:0, completed:true, lastPlayedAt:new Date().toISOString()});
-      updateAudioPlayerUi(series, activeItem);
-      renderEpisodeRows(series);
-      renderSeries();
-      updateHero();
-      announce(`${activeItem.code} concluído. Próximo episódio disponível.`);
-    });
-    audio.addEventListener("error", () => {
-      const status = $("#activeEpisodeStatus", dom.list);
-      if (status) status.textContent = "Áudio temporariamente indisponível. Tente novamente em instantes.";
-      announce("Não foi possível carregar este áudio.");
-    });
+  function ensurePlayer() {
+    if (!playerController) playerController=window.GAV_createPlayer(storage);
+    return playerController;
   }
 
   function selectAudioItem(series, item, options = {}) {
-    if (!audio) return;
-    if (activeItem?.id === item.id && audio.src) {
-      if (options.focusPlayer) scrollTo($("#activePlayer", dom.list), "center");
-      return;
-    }
-    audio.pause();
-    activeItem = item;
-    const state = storage.get(item.id);
-    audio.src = item.url;
-    audio.preload = "metadata";
-    audio.load();
-    storage.setLast(series.id, item.id);
-    updateAudioPlayerUi(series, item);
-    renderEpisodeRows(series);
-    renderSeries();
-    updateHero();
-    if (options.updateHash) history.replaceState(null, "", `#serie-${series.id}/${item.id}`);
-    if (options.focusPlayer) scrollTo($("#activePlayer", dom.list), "center");
-    if (state.completed) announce(`${item.code} já foi concluído e está pronto para reouvir.`);
+    activeItem=item;
+    window.GAV_LEARNING?.render($("#episodeLearning",dom.list),item.id);
+    const controller=ensurePlayer();
+    controller.select({id:item.id,seriesId:series.id,url:item.url,play:options.play===true,onUpdate(event) {
+      if(activeSeries!==series || activeItem?.id!==item.id) return;
+      updateAudioPlayerUi(series,item);
+      if(event==="error" || event==="play-rejected") {
+        const status=$("#activeEpisodeStatus",dom.list);
+        if(status) status.textContent="Não foi possível reproduzir; tente novamente.";
+        return;
+      }
+      if(event!=="progress") {renderEpisodeRows(series);renderSeries();updateHero();}
+      if(event==="play") announce("Reproduzindo "+item.code);
+      if(event==="ended") announce(item.code+" concluído.");
+    }});
+    updateAudioPlayerUi(series,item);
+    renderEpisodeRows(series); renderSeries(); updateHero();
+    if(options.updateHash) history.replaceState(null,"","#serie-"+series.id+"/"+item.id);
+    if(options.focusPlayer) scrollTo($("#activePlayer",dom.list),"center");
   }
 
   function bindAudioSeries(series) {
     filterMode = "all";
     searchQuery = "";
-    attachAudioEvents(series);
+    const controller=ensurePlayer();
+    controller.mount($("#seriesPlayerMount",dom.list),"seriesAudio","Player da série");
+    $("#seekBack",dom.list)?.addEventListener("click",()=>{if(controller.seek(-15))announce("Retrocedeu 15 segundos.");});
+    $("#seekForward",dom.list)?.addEventListener("click",()=>{if(controller.seek(15))announce("Avançou até 15 segundos.");});
+    const speed=$("#speedSeries",dom.list); if(speed){speed.value=String(controller.rate);speed.addEventListener("change",e=>controller.speed(Number(e.target.value)));}
     const search = $("#episodeSearch", dom.list);
     search?.addEventListener("input", event => {
-      searchQuery = event.target.value.trim().toLocaleLowerCase("pt-BR");
+      searchQuery = normalize(event.target.value.trim());
       renderEpisodeRows(series);
     });
     $$('[data-filter]', dom.list).forEach(button => {
       button.addEventListener("click", () => {
         filterMode = button.dataset.filter || "all";
-        $$('[data-filter]', dom.list).forEach(candidate => candidate.classList.toggle("is-active", candidate === button));
+        $$('[data-filter]', dom.list).forEach(candidate => {candidate.classList.toggle("is-active", candidate === button); candidate.setAttribute("aria-pressed", String(candidate === button));});
         renderEpisodeRows(series);
       });
     });
     $("#resetActive", dom.list)?.addEventListener("click", () => {
-      if (!activeItem || !audio) return;
-      audio.pause();
-      audio.currentTime = 0;
-      storage.set(activeItem.id, {position:0, completed:false, lastPlayedAt:new Date().toISOString()});
+      if (!activeItem) return;
+      controller.reset();
       updateAudioPlayerUi(series, activeItem);
       renderEpisodeRows(series);
       renderSeries();
@@ -459,7 +461,7 @@
     renderEpisodeRows(series);
   }
 
-  async function renderPspSeries(series, targetItemId = null) {
+  async function renderPspSeries(series, targetItemId = null, epoch) {
     if (!window.GAV_PSP?.render) {
       dom.list.innerHTML = `<p class="empty-state">A trilha de PSP não pôde ser carregada.</p>`;
       announce("Falha ao carregar a trilha de PSP.");
@@ -469,7 +471,9 @@
       series,
       root: dom.list,
       storage,
+      controller:ensurePlayer(),
       targetItemId,
+      isCurrent: () => epoch === navigationEpoch,
       onStateChange() { renderSeries(); updateHero(); },
       onNavigate(itemId) {
         storage.setLast(series.id, itemId);
@@ -483,8 +487,9 @@
 
   async function openSeries(id, targetItemId = null, options = {}) {
     const series = seriesById[String(id)];
-    if (!series || series.status !== "available") return;
-    if (audio) { audio.pause(); audio = null; }
+    if (!accessGranted || !series || series.status !== "available") return;
+    const epoch = ++navigationEpoch;
+    playerController?.clear();
     activeSeries = series;
     activeItem = null;
     dom.panel?.classList.add("is-open");
@@ -501,7 +506,8 @@
       selectAudioItem(series, desired || resume || series.items[0], {updateHash:options.updateHash !== false, focusPlayer:false});
     } else {
       dom.list.innerHTML = `<p class="loading-state">Carregando trilha…</p>`;
-      await renderPspSeries(series, targetItemId);
+      try { await renderPspSeries(series, targetItemId, epoch); } catch { if(epoch===navigationEpoch) dom.list.textContent="Não foi possível carregar a trilha. Abra novamente para tentar."; }
+      if (epoch !== navigationEpoch) return;
       if (!targetItemId && options.updateHash !== false) history.replaceState(null, "", `#serie-${series.id}`);
     }
     announce(`${series.title} aberta.`);
@@ -509,19 +515,20 @@
   }
 
   function closeSeries() {
-    if (audio) audio.pause();
-    audio = null;
+    navigationEpoch++;
+    playerController?.clear();
     activeItem = null;
     activeSeries = null;
     dom.panel?.classList.remove("is-open");
     if (dom.list) dom.list.innerHTML = "";
+    updateHero();
     history.replaceState(null, "", `${location.pathname}${location.search}#series`);
     announce("Trilha fechada. Séries disponíveis.");
     window.setTimeout(() => scrollTo($("#series")), 20);
   }
 
   function parseHash() {
-    const hash = decodeURIComponent(location.hash.replace(/^#/, ""));
+    let hash; try { hash = decodeURIComponent(location.hash.replace(/^#/, "")); } catch { return null; }
     const match = hash.match(/^serie-(\d)(?:\/([a-z0-9-]+))?$/i);
     if (!match) return null;
     return {seriesId:match[1], itemId:match[2] || null};
@@ -534,7 +541,40 @@
     return true;
   }
 
+  function bindGlobalSearch() {
+    const input = $("#globalSearch");
+    const results = $("#globalResults");
+    if (!input || !results) return;
+    fetch("psp-cards.json?v="+encodeURIComponent(manifest.release)).then(r => {if(!r.ok) throw Error(); return r.json();}).then(cards => {pspCatalog = Array.isArray(cards)?cards:[]; updateStudy(); render();}).catch(()=>{});
+    function render() {
+      const q = normalize(input.value.trim());
+      results.replaceChildren();
+      if (!q) return;
+      const records = [...itemById.values(), ...pspCatalog.map((card,i)=>({series:seriesById["3"], item:{id:"psp-"+String(i+1).padStart(2,"0"),code:"PSP "+card.n,title:card.title,keywords:[card.phase,card.tag,card.objective].join(" ")}}))];
+      const found = records.filter(({series,item}) => q.split(/\s+/).every(token=>normalize([series.shortTitle,item.code,item.title,item.keywords].join(" ")).includes(token)));
+      const count = document.createElement("p");
+      count.textContent = found.length + " resultado(s)" + (!pspCatalog.length ? " — PSP ainda não disponível na busca." : "");
+      results.append(count);
+      found.forEach(({series,item})=>{
+        const link = document.createElement("a");
+        link.className = "global-result";
+        link.href = "#serie-"+series.id+"/"+item.id;
+        link.textContent = item.code+" · "+item.title;
+        results.append(link);
+      });
+    }
+    input.addEventListener("input",render);
+  }
+
   function bind() {
+    bindGlobalSearch();
+    $("#meu-estudo")?.addEventListener("click",event=>{
+      const link=event.target.closest?.("a[href]");
+      const route=link?.getAttribute("href")?.match(/^#serie-(\d)(?:\/([a-z0-9-]+))?$/i);
+      if(!route)return;
+      event.preventDefault();
+      openSeries(route[1],route[2]||null,{updateHash:true,scroll:true});
+    });
     dom.aboutToggle?.addEventListener("click", () => setAbout(!dom.aboutContent.classList.contains("is-open")));
     dom.aboutOpen?.addEventListener("click", () => { setAbout(true); scrollTo($("#sobre")); });
     dom.back?.addEventListener("click", closeSeries);
@@ -551,22 +591,67 @@
       trapOnboardFocus(event);
     });
     window.addEventListener("hashchange", () => {
+      if (!accessGranted) return;
       const route = parseHash();
       if (route && (activeSeries?.id !== route.seriesId || (route.itemId && activeItem?.id !== route.itemId))) openSeries(route.seriesId, route.itemId, {updateHash:false, scroll:true});
     });
   }
 
-  async function init() {
-    storage.migrateLegacy();
+  async function startExperience() {
+    if (!experienceBound) {
+      experienceBound = true;
+      storage.migrateLegacy();
+      bind();
+    }
     renderSeries();
     updateHero();
-    bind();
     const routed = await restoreFromHash();
-    if (!routed) {
+    if (!routed && accessGranted) {
       try { if (localStorage.getItem(LS.ONBOARD) !== "1") openOnboard(); } catch { openOnboard(); }
     }
   }
 
-  window.GAV_APP = Object.freeze({openSeries, closeSeries, storage, manifest});
+  function init() {
+    // Follow the existing ATS/CATS access gate; no change to policy or credentials.
+    // Fixtures that omit the gate are isolated browser tests only.
+    const fixture = document.documentElement.dataset.syntheticSession === "true";
+    const hasGate = !fixture;
+    let previous = null;
+    function syncAccess() {
+      const gate = document.getElementById("catsAuthGate");
+      const html = document.documentElement;
+      const granted = !hasGate || (gate?.hidden === true && gate.dataset.gavBranded === "true" &&
+        !html.classList.contains("gav-auth-pending") && !html.classList.contains("gav-auth-failed") &&
+        !html.classList.contains("cats-auth-locked"));
+      if (granted === previous) return;
+      previous = granted;
+      accessGranted = granted;
+      for (const element of [$(".page"), $(".skip-link"), dom.onboarding]) {
+        if (element) element.inert = !granted;
+      }
+      if (granted) {
+        startExperience().catch(() => announce("Não foi possível inicializar a biblioteca. Atualize a página."));
+      } else {
+        navigationEpoch++;
+        playerController?.clear();
+        activeSeries = null;
+        activeItem = null;
+        dom.panel?.classList.remove("is-open");
+        dom.list?.replaceChildren();
+        dom.onboarding?.classList.remove("is-open");
+        dom.onboarding?.setAttribute("aria-hidden", "true");
+        document.documentElement.style.overflow = "";
+      }
+    }
+    if (hasGate) {
+      new MutationObserver(syncAccess).observe(document.documentElement, {
+        subtree: true, childList: true, attributes: true,
+        attributeFilter: ["hidden", "class", "data-gav-branded"]
+      });
+    }
+    syncAccess();
+  }
+
+  window.GAV_APP = Object.freeze({openSeries, closeSeries, storage, manifest, studySnapshot});
   document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", init, {once:true}) : init();
 })();

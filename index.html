@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex,nofollow" />
   <meta name="theme-color" content="#07111f" />
-  <meta name="gav-release" content="gav-learning-v4-20260905-audio-protection" />
+  <meta name="gav-release" content="gav-learning-v5-20261226-r3" />
 
   <title>Girando a Ampulheta da Vida | Biblioteca de Apoio ATS</title>
   <meta name="description" content="Biblioteca de apoio à formação em Atendimento a Tentativas de Suicídio, com séries sonoras e trilha de Primeiros Socorros Psicológicos para profissionais de emergência e segurança pública." />
@@ -19,18 +19,21 @@
   <meta property="og:type" content="website" />
 
   <link rel="icon" href="assets/img/hero.jpg" type="image/jpeg" />
-  <link rel="preload" as="image" href="assets/img/hero.jpg" fetchpriority="high" />
+  <link rel="preload" as="image" href="assets/img/hero-v5-1200.webp" media="(min-width: 701px)" fetchpriority="high" />
+  <link rel="preload" as="image" href="assets/img/hero-v5-mobile.webp" media="(max-width: 700px)" fetchpriority="high" />
   <link data-cats-auth rel="stylesheet" href="podcast-auth.css?v=20260905-2" />
   <link rel="stylesheet" href="styles.css?v=gav-learning-v4-20260902" />
   <link rel="stylesheet" href="psp.css?v=gav-learning-v4-20260902" />
-  <link rel="stylesheet" href="learning-v4.css?v=gav-learning-v4-20260902" />
-  <link rel="stylesheet" href="assets-v4.css?v=gav-learning-v4-20260902" />
-<script defer src="podcast-auth.js?v=20261012-cfsd"></script>
+  <link rel="stylesheet" href="learning-v4.css?v=gav-learning-v5-20261226-r3" />
+  <link rel="stylesheet" href="assets-v4.css?v=gav-learning-v5-20261226-r3" />
+<script defer src="podcast-auth.js?v=20261226-gav-v5-r3"></script>
   <script defer src="https://ricmurtapsicologia.github.io/Curso-ATS/auth.js?v=20260905-2"></script>
-  <script defer src="audio-protection.js?v=20261007-1788728"></script>
-  <script defer src="content-manifest.js?v=gav-learning-v4-20260902"></script>
-  <script defer src="psp.js?v=gav-learning-v4-20260902"></script>
-  <script defer src="app.js?v=gav-learning-v4-20260902"></script>
+  <script defer src="audio-protection.js?v=20261226-gav-v5-r2"></script>
+  <script defer src="learning-v5.js?v=gav-learning-v5-20261226-r3"></script>
+  <script defer src="player-v5.js?v=gav-learning-v5-20261226-r3"></script>
+  <script defer src="content-manifest.js?v=gav-learning-v5-20261226-r3"></script>
+  <script defer src="psp.js?v=gav-learning-v5-20261226-r3"></script>
+  <script defer src="app.js?v=gav-learning-v5-20261226-r3"></script>
   <script defer src="a11y-v4.js?v=gav-learning-v4-20260902"></script>
 
 <meta name="ric-analytics-page" content="podcast-ats">
@@ -60,7 +63,7 @@
         <div class="hero-main">
           <span class="hero-kicker">Biblioteca de apoio às aulas de ATS</span>
           <h1 class="hero-title">Girando a <span class="accent">Ampulheta</span> da Vida</h1>
-          <p class="hero-text">Conteúdos complementares para escuta, reflexão técnica e aprofundamento em abordagem, compreensão do sofrimento em crise e Primeiros Socorros Psicológicos.</p>
+          <p class="hero-text">Três séries para estudar, revisar e retomar a aprendizagem em ATS e Primeiros Socorros Psicológicos.</p>
           <p class="hero-progress" id="heroProgress" hidden></p>
           <div class="hero-actions">
             <a class="btn" id="heroPrimary" href="#series">Explorar as séries</a>
@@ -70,7 +73,20 @@
       </div>
     </header>
 
+    <nav class="study-nav" aria-label="Navegação principal">
+      <a href="#meu-estudo">Meu estudo</a><a href="#series">Séries</a><a href="#globalSearch">Buscar</a><a href="#sobre">Sobre</a>
+    </nav>
     <main id="conteudo">
+      <section class="container" id="meu-estudo" aria-labelledby="studyTitle">
+        <article class="study-panel">
+          <span class="section-kicker">Sua jornada</span><h2 id="studyTitle">Meu estudo</h2>
+          <p id="studySummary">0 de 45 concluídos · 0 em andamento</p>
+          <label for="studyProgress" class="sr-only">Progresso total de escuta</label><progress id="studyProgress" max="45" value="0"></progress>
+          <a class="btn" id="studyResume" href="#series">Iniciar os estudos</a>
+          <details class="study-history"><summary>Histórico neste dispositivo</summary><ul id="studyHistory"><li>Ainda não há histórico de escuta neste dispositivo.</li></ul></details>
+          <p class="study-private">Posições e conclusões ficam no armazenamento local deste navegador; não constituem certificação nem são sincronizadas. Em dispositivo compartilhado, outras pessoas podem vê-las.</p>
+        </article>
+      </section>
       <section class="container" id="sobre" aria-labelledby="aboutTitle">
         <article class="about-panel">
           <div class="about-summary">
@@ -105,6 +121,7 @@
           <h2 class="section-title" id="seriesTitle">Escolha uma trilha de aprendizagem</h2>
           <p class="section-text">As três séries estão organizadas para consulta e progressão. Ao retornar, use “Continuar de onde parei” para retomar rapidamente seu último conteúdo.</p>
         </div>
+        <label class="episode-search global-search"><span>Buscar em toda a biblioteca</span><input type="search" id="globalSearch" placeholder="Tema, competência ou episódio" autocomplete="off"></label><div id="globalResults" class="global-results" aria-live="polite"></div>
         <div class="series-grid" id="seriesGrid" aria-label="Séries de conteúdos"></div>
       </section>
 

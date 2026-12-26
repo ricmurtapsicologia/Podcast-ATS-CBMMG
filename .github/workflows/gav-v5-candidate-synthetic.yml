@@ -1,0 +1,84 @@
+name: GAV v5 — candidate synthetic checks only
+on:
+  push:
+    branches: [gav/v5-learning-experience]
+    paths:
+      - '.github/workflows/gav-v5-candidate-synthetic.yml'
+      - 'app.js'
+      - 'podcast-auth.js'
+      - 'assets-v4.css'
+      - 'index.html'
+      - 'player-v5.js'
+      - 'learning-v5.js'
+      - 'learning-v4.css'
+      - 'psp.js'
+      - 'content-manifest.js'
+      - 'scripts/test_gav_v5_learning.cjs'
+      - 'scripts/test_gav_v5_state.cjs'
+      - 'scripts/test_gav_v5_player.cjs'
+      - 'scripts/test_gav_v5_synthetic.py'
+      - 'scripts/gav_synthetic_lighthouse.py'
+      - 'scripts/test_gav_v5_ui.py'
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /index.html
+            /app.js
+            /content-manifest.js
+            /psp.js
+            /psp-cards.json
+            /player-v5.js
+            /learning-v5.js
+            /a11y-v4.js
+            /styles.css
+            /psp.css
+            /learning-v4.css
+            /assets-v4.css
+            /podcast-auth.css
+            /assets/img/
+            /assets/psp-*.svg
+            /scripts/validate_learning_v4.py
+            /scripts/test_gav_v5_state.cjs
+            /scripts/test_gav_v5_player.cjs
+            /scripts/test_gav_v5_learning.cjs
+            /scripts/test_gav_v5_synthetic.py
+            /scripts/test_gav_v5_ui.py
+            /scripts/gav_synthetic_lighthouse.py
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Structural and unit checks (no authentication)
+        run: |
+          node --check app.js && node --check psp.js && node --check player-v5.js && node --check a11y-v4.js && node --check learning-v5.js && node --check content-manifest.js
+          node scripts/test_gav_v5_state.cjs
+          node scripts/test_gav_v5_player.cjs
+          node scripts/test_gav_v5_learning.cjs
+          python scripts/validate_learning_v4.py
+      - name: Install browser test dependencies
+        run: |
+          pip install playwright
+          playwright install --with-deps chromium
+          npm install --no-save axe-core lighthouse
+      - name: Isolated synthetic browser tests (network intercepted)
+        run: python scripts/test_gav_v5_synthetic.py
+      - name: Responsive and automated accessibility gates (synthetic only)
+        run: python scripts/test_gav_v5_ui.py
+      - name: Lighthouse synthetic candidate (no authenticated claims)
+        run: |
+          python scripts/gav_synthetic_lighthouse.py /tmp/gav-lh-site
+          python -m http.server 8765 --bind 127.0.0.1 --directory /tmp/gav-lh-site >/tmp/gav-lh-http.log 2>&1 &
+          PID=$!
+          trap 'kill "$PID" || true' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 0.5; done
+          export CHROME_PATH="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
+          npx --no-install lighthouse http://127.0.0.1:8765/ --only-categories=performance,accessibility,best-practices --chrome-flags="--headless --no-sandbox --disable-dev-shm-usage" --output=json --output-path=/tmp/gav-lh.json --quiet
+          python -c 'import json; r=json.load(open("/tmp/gav-lh.json")); s={k:round(r["categories"][k]["score"]*100) for k in ["performance","accessibility","best-practices"]}; print("SYNTHETIC_LIGHTHOUSE",s); assert s["performance"]>=90 and s["accessibility"]>=95 and s["best-practices"]>=95,s'

@@ -27,6 +27,7 @@ def authorize(page, url: str = BASE, onboard_done: bool = True) -> None:
     page.reload(wait_until="networkidle")
     page.wait_for_selector('#catsAuthGate[data-gav-branded="true"]', state="attached")
     assert page.locator("#catsAuthGate").is_hidden(), "gate deveria estar liberado com sessão GAV válida"
+    page.wait_for_function("document.querySelectorAll('.series-card').length === 3 && !document.querySelector('.page').inert")
 
 
 with sync_playwright() as p:
@@ -54,9 +55,14 @@ with sync_playwright() as p:
     for forbidden in ("validado automaticamente", "O acesso ocorre automaticamente", "Atendimento a Tentativas de Suicídio"):
         assert forbidden not in semantic_gate_text
     hero_bg = page.locator("#catsAuthGate .cats-auth-hero").evaluate("el => getComputedStyle(el).backgroundImage")
-    assert "assets/img/hero.jpg" in hero_bg or "hero.jpg" in hero_bg, hero_bg
+    assert "access-v5-960.webp" in hero_bg, hero_bg
+    assert page.locator(".page").evaluate("el => el.inert"), "biblioteca deve permanecer inerte antes do acesso"
+    assert page.locator("#episodeList audio").count() == 0
     assert not external_visual_requests, external_visual_requests
 
+    # Wait for the canonical shared policy once; credential tests are fake and only local.
+    page.wait_for_function("""() => document.querySelector('script[src*="/Curso-ATS/access-2026.js"]')?.dataset.catsLoaded === "1" """, timeout=20000)
+    assert page.locator('script[src*="/Curso-ATS/access-2026.js"]').count() == 1
     # Matrícula de 7 dígitos não pode autoenviar: evita validar prematuramente os sete primeiros dígitos de um CPF.
     auth_input = page.locator("#catsAuthInput")
     auth_input.fill("0000000")
@@ -65,18 +71,32 @@ with sync_playwright() as p:
     assert auth_input.input_value() == "0000000"
 
     # A matrícula continua funcional por ação explícita.
+    # Observe submissions without inspecting or logging credentials.
+    page.evaluate("""() => { window.__gavSubmitCount=0; document.querySelector('#catsAuthForm').addEventListener('submit',()=>window.__gavSubmitCount++); }""")
     gate.locator("#catsAuthSubmit").click()
-    page.wait_for_function("() => document.querySelector('#catsAuthMessage')?.classList.contains('is-visible')", timeout=5000)
+    try:
+        page.wait_for_function("() => document.querySelector('#catsAuthMessage')?.classList.contains('is-visible')", timeout=15000)
+    except Exception:
+        print("GATE_DIAGNOSTIC",page.evaluate("""() => ({
+          delegatedFormSubmits:window.__gavSubmitCount,
+          delegatedBridgeBound:!!document.querySelector('#catsAuthForm')?.__gavDelegatedSubmitBound,
+          gateHidden:document.querySelector('#catsAuthGate')?.hidden,
+          buttonDisabled:document.querySelector('#catsAuthSubmit')?.disabled,
+          visibleMessage:document.querySelector('#catsAuthMessage')?.classList.contains('is-visible')
+        })"""),"errors",errors)
+        raise
     assert "Credencial não localizada" in page.locator("#catsAuthMessage").inner_text()
     auth_input.fill("")
     auth_input.fill("123")
     assert auth_input.input_value() == "123"
+    gate.locator("#catsAuthSubmit").click()
+    page.wait_for_function("() => document.querySelector('#catsAuthMessageText')?.textContent.includes('Formato inválido')", timeout=5000)
     page.evaluate("localStorage.removeItem('gav_login_attempts_v1')")
     auth_input.fill("")
 
     # CPF completo mantém o autoenvio somente após os 11 dígitos.
     auth_input.fill("00000000000")
-    page.wait_for_function("() => document.querySelector('#catsAuthMessage')?.classList.contains('is-visible')", timeout=5000)
+    page.wait_for_function("() => document.querySelector('#catsAuthMessage')?.classList.contains('is-visible')", timeout=15000)
     assert "Credencial não localizada" in page.locator("#catsAuthMessage").inner_text()
     page.evaluate("localStorage.removeItem('gav_login_attempts_v1')")
     auth_input.fill("")
@@ -131,8 +151,27 @@ with sync_playwright() as p:
     assert state["completed"] is False
     assert "a1-005" in page.evaluate("localStorage.getItem('gav:v4:last-item')")
 
-    audio.evaluate("el => el.dispatchEvent(new Event('ended'))")
-    page.wait_for_timeout(80)
+    # Exercise the real, uninterrupted end of this canonical episode at a supported rate.
+    # A seek to the last audio frame can race Chromium's asynchronous seek/decode.
+    audio.evaluate("""async el => {
+      el.pause();
+      if (el.currentTime !== 0) await new Promise((resolve,reject) => {
+        const t=setTimeout(()=>reject(new Error('seek to start timeout')),10000);
+        el.addEventListener('seeked',()=>{clearTimeout(t);resolve();},{once:true});
+        el.currentTime=0;
+      });
+    }""")
+    page.locator("#speedSeries").select_option("2")
+    try:
+        audio.evaluate("""el => new Promise((resolve,reject)=>{
+          const t=setTimeout(()=>reject(new Error('natural media end timeout')),45000);
+          el.addEventListener('ended',()=>{clearTimeout(t);resolve();},{once:true});
+          el.play().catch(reject);
+        })""")
+        page.wait_for_function("() => JSON.parse(localStorage.getItem('gav:v4:item:a1-005') || '{}').completed === true", timeout=5000)
+    except Exception:
+        print("PLAYER_DIAGNOSTIC",audio.evaluate("el=>({ended:el.ended,paused:el.paused,seeking:el.seeking,time:el.currentTime,duration:el.duration,readyState:el.readyState,rate:el.playbackRate})"))
+        raise
     state = json.loads(page.evaluate("localStorage.getItem('gav:v4:item:a1-005')"))
     assert state["completed"] is True, state
     page.locator('[data-filter="completed"]').click()
@@ -171,6 +210,31 @@ with sync_playwright() as p:
     psp_deep.wait_for_selector('[data-psp-id="psp-03"].is-open')
     assert psp_deep.locator('[data-psp-id="psp-03"] .psp-card-details').is_visible()
     assert psp_deep.locator("#episodeList audio").count() == 1
+
+    # Check metadata for every canonical file through the actual UI/player.
+    catalog = deep.evaluate("""() => GAV_APP.manifest.series.flatMap(s => s.kind === 'psp'
+      ? Array.from({length:s.itemCount},(_,i)=>({series:s.id,id:'psp-'+String(i+1).padStart(2,'0')}))
+      : s.items.map(item=>({series:s.id,id:item.id})))""")
+    assert len(catalog) == 45
+    for item in catalog:
+        deep.evaluate("item => GAV_APP.openSeries(item.series,item.id,{scroll:false})", item)
+        deep.wait_for_selector("#episodeList audio", state="attached")
+        result = deep.locator("#episodeList audio").evaluate("""el => new Promise((resolve,reject)=>{
+          const finish=()=>resolve({duration:el.duration,url:el.currentSrc});
+          if(el.readyState>=1) return finish();
+          const t=setTimeout(()=>reject(new Error('metadata timeout '+el.src)),15000);
+          el.addEventListener('loadedmetadata',()=>{clearTimeout(t);finish();},{once:true});
+          el.addEventListener('error',()=>{clearTimeout(t);reject(new Error('media error '+el.src));},{once:true});
+        })""")
+        assert result["duration"] > 0 and item["id"]+"-n3.mp3" in result["url"], (item, result)
+        assert deep.locator("#episodeList audio").count() == 1
+    print("PASS: real media metadata 45/45 through unified player.")
+    # Logout must stop/unmount playback and prevent re-entry until the next valid gate session.
+    deep.locator("#catsAuthLogout").click()
+    deep.wait_for_function("document.querySelector('#catsAuthGate')?.hidden === false && document.querySelector('.page').inert")
+    assert deep.locator("#episodeList audio").count() == 0
+    deep.evaluate("GAV_APP.openSeries('1')")
+    assert deep.locator("#episodeList audio").count() == 0
 
     # Onboarding continua funcional após autenticação.
     fresh_context = browser.new_context(viewport={"width": 1000, "height": 760})

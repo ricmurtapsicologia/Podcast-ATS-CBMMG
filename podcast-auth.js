@@ -7,6 +7,16 @@
     script.src = "https://ricmurtapsicologia.github.io/Curso-ATS/auth-extra.js?v=20261012-cfsd";
     script.async = false;
     script.dataset.atsSharedAccess = "true";
+    // Only if the shared loader itself fails, load the current canonical policy once.
+    script.addEventListener("error", () => {
+      if (document.querySelector('script[src*="/Curso-ATS/access-2026.js"]')) return;
+      const fallback = document.createElement("script");
+      fallback.src = "https://ricmurtapsicologia.github.io/Curso-ATS/access-2026.js?v=20261012-cfsd";
+      fallback.async = false;
+      fallback.dataset.catsAccess = "fallback";
+      fallback.addEventListener("load", () => { fallback.dataset.catsLoaded = "1"; }, {once:true});
+      document.head.appendChild(fallback);
+    }, {once:true});
     document.head.appendChild(script);
   }
 
@@ -53,6 +63,23 @@
     const form = gate.querySelector("#catsAuthForm");
     const input = gate.querySelector("#catsAuthInput");
     if (!form || !input) return;
+
+    // The canonical supplemental validator requests a second submit only when it
+    // has explicitly delegated to the original ATS validator. Dispatch that
+    // delegated submit directly: native requestSubmit can be ignored while an
+    // earlier submission is still being processed. The ATS validation handler
+    // still decides access; no credentials, hashes or sessions are changed here.
+    if (!form.__gavDelegatedSubmitBound && typeof form.requestSubmit === "function") {
+      const nativeSubmit = form.requestSubmit.bind(form);
+      Object.defineProperty(form, "__gavDelegatedSubmitBound", {value:true});
+      Object.defineProperty(form, "requestSubmit", {configurable:true, value:function(submitter) {
+        if (form.dataset.catsAccessBypass === "1") {
+          form.dispatchEvent(new SubmitEvent("submit", {bubbles:true,cancelable:true,submitter:submitter || null}));
+          return;
+        }
+        return submitter ? nativeSubmit(submitter) : nativeSubmit();
+      }});
+    }
 
     if (input.dataset.autoAccessBound === "1") return;
     input.dataset.autoAccessBound = "1";
@@ -128,7 +155,7 @@
     }
 
     gate.dataset.gavBranded = "true";
-    document.documentElement.classList.remove("gav-auth-pending");
+    document.documentElement.classList.remove("gav-auth-pending", "gav-auth-failed");
     return true;
   }
 
@@ -141,7 +168,7 @@
 
     window.setTimeout(() => {
       if (document.getElementById("catsAuthGate")) return;
-      observer.disconnect();
+      // Keep observing: a slow network may deliver the shared gate after the timeout.
       document.documentElement.classList.remove("gav-auth-pending");
       document.documentElement.classList.add("gav-auth-failed");
     }, 5000);
