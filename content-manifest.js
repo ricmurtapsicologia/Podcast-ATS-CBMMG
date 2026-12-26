@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const RELEASE = "gav-learning-v5-20261226-r2";
+  const RELEASE = "gav-learning-v5-20261226-r3";
 
   const s1 = [
     ["a1-001","A1 001","Abordagem Técnica - comunicação que salva!","assets/audio/serie-1/a1-001-n3.mp3?v=n3-ptbr-native-20260901"],

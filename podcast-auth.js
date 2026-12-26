@@ -64,6 +64,23 @@
     const input = gate.querySelector("#catsAuthInput");
     if (!form || !input) return;
 
+    // The canonical supplemental validator requests a second submit only when it
+    // has explicitly delegated to the original ATS validator. Dispatch that
+    // delegated submit directly: native requestSubmit can be ignored while an
+    // earlier submission is still being processed. The ATS validation handler
+    // still decides access; no credentials, hashes or sessions are changed here.
+    if (!form.__gavDelegatedSubmitBound && typeof form.requestSubmit === "function") {
+      const nativeSubmit = form.requestSubmit.bind(form);
+      Object.defineProperty(form, "__gavDelegatedSubmitBound", {value:true});
+      Object.defineProperty(form, "requestSubmit", {configurable:true, value:function(submitter) {
+        if (form.dataset.catsAccessBypass === "1") {
+          form.dispatchEvent(new SubmitEvent("submit", {bubbles:true,cancelable:true,submitter:submitter || null}));
+          return;
+        }
+        return submitter ? nativeSubmit(submitter) : nativeSubmit();
+      }});
+    }
+
     if (input.dataset.autoAccessBound === "1") return;
     input.dataset.autoAccessBound = "1";
 

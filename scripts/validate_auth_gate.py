@@ -10,7 +10,7 @@ audio_protection = (ROOT / "audio-protection.js").read_text(encoding="utf-8")
 assert 'class="gav-auth-pending"' in index
 assert 'data-cats-auth' in index
 assert 'podcast-auth.css?v=20260905-2' in index
-assert 'podcast-auth.js?v=20261226-gav-v5-r2' in index
+assert 'podcast-auth.js?v=20261226-gav-v5-r3' in index
 assert 'https://ricmurtapsicologia.github.io/Curso-ATS/auth.js?v=20260905-2' in index
 assert 'audio-protection.js?v=20261226-gav-v5-r2' in index
 assert '/Curso-ATS/auth.css' not in index
@@ -72,3 +72,6 @@ print("PASS: autenticação GAV isolada, sem autoenvio prematuro em 7 dígitos, 
 assert "loadCanonicalAccess()" not in audio_protection
 assert 'auth-extra.js?v=20261012-cfsd' in auth_js
 print("PASS: acesso compartilhado com carregador único; proteção de mídia separada.")
+
+assert 'form.dataset.catsAccessBypass === "1"' in auth_js and 'new SubmitEvent("submit"' in auth_js
+print("PASS: reenvio delegado ao validador ATS original sem alteração de credenciais.")

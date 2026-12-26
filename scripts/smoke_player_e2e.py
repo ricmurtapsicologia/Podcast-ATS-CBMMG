@@ -72,9 +72,19 @@ with sync_playwright() as p:
 
     # A matrícula continua funcional por ação explícita.
     # Observe submissions without inspecting or logging credentials.
-    page.evaluate("""() => { window.__gavSubmitCount=0; document.addEventListener('submit',e=>{if(e.target.id==='catsAuthForm')window.__gavSubmitCount++},true); }""")
+    page.evaluate("""() => { window.__gavSubmitCount=0; document.querySelector('#catsAuthForm').addEventListener('submit',()=>window.__gavSubmitCount++); }""")
     gate.locator("#catsAuthSubmit").click()
-    page.wait_for_function("() => document.querySelector('#catsAuthMessage')?.classList.contains('is-visible')", timeout=15000)
+    try:
+        page.wait_for_function("() => document.querySelector('#catsAuthMessage')?.classList.contains('is-visible')", timeout=15000)
+    except Exception:
+        print("GATE_DIAGNOSTIC",page.evaluate("""() => ({
+          delegatedFormSubmits:window.__gavSubmitCount,
+          delegatedBridgeBound:!!document.querySelector('#catsAuthForm')?.__gavDelegatedSubmitBound,
+          gateHidden:document.querySelector('#catsAuthGate')?.hidden,
+          buttonDisabled:document.querySelector('#catsAuthSubmit')?.disabled,
+          visibleMessage:document.querySelector('#catsAuthMessage')?.classList.contains('is-visible')
+        })"""),"errors",errors)
+        raise
     assert "Credencial não localizada" in page.locator("#catsAuthMessage").inner_text()
     auth_input.fill("")
     auth_input.fill("123")
