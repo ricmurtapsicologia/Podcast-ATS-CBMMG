@@ -5,6 +5,17 @@ on:
     paths:
       - '.github/workflows/gav-v5-candidate-synthetic.yml'
       - 'app.js'
+      - 'index.html'
+      - 'player-v5.js'
+      - 'learning-v5.js'
+      - 'learning-v4.css'
+      - 'psp.js'
+      - 'content-manifest.js'
+      - 'scripts/test_gav_v5_learning.cjs'
+      - 'scripts/test_gav_v5_state.cjs'
+      - 'scripts/test_gav_v5_player.cjs'
+      - 'scripts/test_gav_v5_synthetic.py'
+      - 'scripts/gav_synthetic_lighthouse.py'
       - 'scripts/test_gav_v5_ui.py'
 permissions:
   contents: read
@@ -24,6 +35,7 @@ jobs:
             /psp.js
             /psp-cards.json
             /player-v5.js
+            /learning-v5.js
             /a11y-v4.js
             /styles.css
             /psp.css
@@ -35,6 +47,7 @@ jobs:
             /scripts/validate_learning_v4.py
             /scripts/test_gav_v5_state.cjs
             /scripts/test_gav_v5_player.cjs
+            /scripts/test_gav_v5_learning.cjs
             /scripts/test_gav_v5_synthetic.py
             /scripts/test_gav_v5_ui.py
             /scripts/gav_synthetic_lighthouse.py
@@ -43,9 +56,10 @@ jobs:
           python-version: '3.12'
       - name: Structural and unit checks (no authentication)
         run: |
-          node --check app.js && node --check psp.js && node --check player-v5.js && node --check a11y-v4.js
+          node --check app.js && node --check psp.js && node --check player-v5.js && node --check a11y-v4.js && node --check learning-v5.js && node --check content-manifest.js
           node scripts/test_gav_v5_state.cjs
           node scripts/test_gav_v5_player.cjs
+          node scripts/test_gav_v5_learning.cjs
           python scripts/validate_learning_v4.py
       - name: Install browser test dependencies
         run: |

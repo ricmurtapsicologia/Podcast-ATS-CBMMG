@@ -79,10 +79,11 @@
         </div>
       </div>
       <section class="active-player psp-active-player" id="pspActivePlayer" aria-labelledby="pspPlayerTitle">
-        <div class="active-player-copy"><span class="section-kicker">Microaula</span><h3 id="pspPlayerTitle">Selecione um card</h3><p id="pspPlayerStatus">Abra um card e escolha “Ouvir microaula”.</p></div>
+        <div class="active-player-copy"><span class="section-kicker">Microaula</span><h3 id="pspPlayerTitle">Selecione um card</h3><p class="episode-duration" id="pspDuration">Duração disponível após carregar os metadados.</p><p id="pspPlayerStatus">Abra um card e escolha “Ouvir microaula”.</p></div>
         <div id="pspPlayerMount"></div><label class="playback-speed">Velocidade <select id="speedPsp"><option value="0.75">0,75×</option><option value="1" selected>1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="2">2×</option></select></label>
-        <div class="player-actions"><button id="pspReset" class="text-action" type="button" hidden>Reiniciar microaula</button><button id="pspNext" class="btn secondary" type="button" hidden>Próximo card</button></div>
+        <div class="player-actions"><button class="text-action" type="button" id="pspSeekBack">Voltar 15 s</button><button class="text-action" type="button" id="pspSeekForward">Avançar 15 s</button><button id="pspReset" class="text-action" type="button" hidden>Reiniciar microaula</button><button id="pspNext" class="btn secondary" type="button" hidden>Próximo card</button></div>
       </section>
+      <details class="learning-details"><summary>Transcrição e microchecagem da microaula</summary><div id="pspLearning"></div></details>
       <div class="psp-path" aria-label="Estrutura da trilha">
         <div class="psp-path-step"><strong>Preparar</strong><span>antes do contato</span></div>
         <div class="psp-path-step"><strong>Observar</strong><span>segurança e necessidades</span></div>
@@ -96,6 +97,9 @@
       <div class="series-end-action"><button class="btn ghost" type="button" data-psp-close>Fechar esta trilha e voltar às séries</button></div>`;
 
     controller.mount(root.querySelector("#pspPlayerMount"),"pspSharedAudio","Player das microaulas de PSP");
+    root.querySelector("#pspSeekBack")?.addEventListener("click",()=>{if(controller.seek(-15))announce("Retrocedeu até 15 segundos.");});
+    root.querySelector("#pspSeekForward")?.addEventListener("click",()=>{if(controller.seek(15))announce("Avançou até 15 segundos.");});
+    window.GAV_LEARNING?.render(root.querySelector("#pspLearning"),null);
     const speed=root.querySelector("#speedPsp"); if(speed){speed.value=String(controller.rate);speed.addEventListener("change",e=>controller.speed(Number(e.target.value)));}
     const title = root.querySelector("#pspPlayerTitle");
     const status = root.querySelector("#pspPlayerStatus");
@@ -124,6 +128,7 @@
       if (activeIndex < 0) return;
       const card = cards[activeIndex];
       const state = storage.get(activeId);
+      const duration=root.querySelector("#pspDuration");const seconds=state.duration || window.GAV_MANIFEST?.durations?.[activeId] || 0;if(duration)duration.textContent=seconds>0?"Duração: "+format(seconds):"Duração disponível após carregar os metadados.";
       if (title) title.textContent = `Card ${card.n}: ${card.title}`;
       if (status) status.textContent = state.completed ? "Concluído. Você pode reouvir ou seguir para o próximo card." : state.position > 1 ? `Progresso salvo em ${format(state.position)}.` : "Pronto para ouvir.";
       if (reset) reset.hidden = !(state.completed || state.position > 1);
@@ -164,11 +169,12 @@
     function selectAudio(index, shouldScroll = true, play = false) {
       if (!cards[index] || !isCurrent()) return;
       activeIndex=index; activeId=itemId(index);
+      window.GAV_LEARNING?.render(root.querySelector("#pspLearning"),activeId);
       const state=storage.get(activeId);
       controller.select({id:activeId,seriesId:series.id,url:audioUrl(index),play,onUpdate(event) {
         if(!isCurrent() || activeIndex!==index) return;
         if(event==="error" || event==="play-rejected") {if(status)status.textContent="Não foi possível reproduzir; tente novamente.";return;}
-        updatePlayer(); if(event!=="progress" && event!=="metadata") updateSummary();
+        updatePlayer(); if(event!=="progress") updateSummary();
         if(event==="play") announce("Reproduzindo Card "+cards[index].n);
         if(event==="ended") announce("Card "+cards[index].n+" concluído.");
       }});

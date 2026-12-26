@@ -3,7 +3,9 @@ const values=new Map(); const fn=()=>{}; const window={};
 const ctx={window,document:{readyState:"loading",body:null,querySelector:()=>null,addEventListener:fn},localStorage:{getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v)},URL,Date,JSON,Number,String,Math,Array,Object,Map,console};
 vm.createContext(ctx);
 for(const file of ['content-manifest.js','app.js'])vm.runInContext(fs.readFileSync(file,'utf8'),ctx);
-const {storage,manifest}=window.GAV_APP;
+const {storage,manifest,studySnapshot}=window.GAV_APP;
+assert.equal(Object.keys(manifest.durations).length,45);
+assert(Object.values(manifest.durations).every(x=>Number.isFinite(x)&&x>0));
 assert.equal(manifest.series.reduce((n,s)=>n+(s.items?.length||s.itemCount),0),45);
 storage.set('psp-01',{completed:true,position:0});
 storage.set('psp-01',{completed:false,position:12});
@@ -15,4 +17,13 @@ storage.set('a1-001',{completed:true});storage.set('a1-001',{completed:false,pos
 assert.equal(storage.seriesStats(manifest.series[0]).completed,1);
 assert.equal(storage.get('a1-001').position,17);
 storage.setLast('1','a1-001');assert.equal(storage.getLast().itemId,'a1-001');
+assert.equal(studySnapshot().total,45);
+assert.equal(studySnapshot().completed,2);
+assert.equal(studySnapshot().history.length,2);
+storage.set("a2-000",{duration:42});
+assert.equal(studySnapshot().history.length,2); // metadata alone is not history
+storage.set("a2-000",{lastPlayedAt:"2026-12-26T20:00:00Z",position:4});
+assert.equal(studySnapshot().history[0].item.id,"a2-000");
+assert.equal(studySnapshot().inProgress,1);
+assert.equal(storage.get("a2-000").duration,42);
 console.log('PASS: 45 items; S1/PSP completion persistence, replay position, PSP percentage, last item.');

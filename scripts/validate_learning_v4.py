@@ -21,7 +21,7 @@ assert release_match, "meta gav-release ausente"
 release = release_match.group(1)
 assert release == CORE_RELEASE, release
 for path in ("styles.css", "psp.css", "learning-v4.css", "assets-v4.css", "content-manifest.js", "psp.js", "app.js", "a11y-v4.js"):
-    version = CORE_RELEASE if path in ("learning-v4.css","content-manifest.js","psp.js","app.js") else LEGACY_RELEASE
+    version = CORE_RELEASE if path in ("learning-v4.css","content-manifest.js","psp.js","app.js","assets-v4.css") else LEGACY_RELEASE
     assert f'{path}?v={version}' in index, f"asset central fora da release canônica: {path}"
 assert 'audio-protection.js?v=20261007-1788728' in index
 assert 'podcast-auth.js?v=20261012-cfsd' in index
@@ -43,6 +43,9 @@ assert "completed" in app
 player = (ROOT / "player-v5.js").read_text(encoding="utf-8")
 assert player.count('createElement("audio")') == 1 and "<audio" not in app and "<audio" not in psp
 assert f"player-v5.js?v={CORE_RELEASE}" in index
+assert f"learning-v5.js?v={CORE_RELEASE}" in index
+assert (ROOT/"learning-v5.js").is_file()
+assert 'id="studyProgress"' in index and 'id="studyResume"' in index
 for series in range(1,4):
     for width in (480,960):
         assert (ROOT/"assets"/"img"/f"serie{series}-{width}.webp").stat().st_size > 1000

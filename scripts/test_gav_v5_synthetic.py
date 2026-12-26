@@ -26,6 +26,8 @@ with sync_playwright() as p:
  page.goto("https://gav.test/")
  page.wait_for_function("window.GAV_APP && document.querySelectorAll('.series-card').length===3")
  assert page.evaluate("GAV_APP.manifest.series.reduce((n,s)=>n+(s.items?.length||s.itemCount),0)")==45
+ assert page.evaluate("Object.keys(GAV_APP.manifest.durations).length")==45
+ assert page.locator("#studyTitle").count()==1
  page.evaluate("GAV_APP.storage.set('psp-01',{completed:true,position:0});GAV_APP.storage.set('psp-01',{completed:false,position:12})")
  assert page.evaluate("GAV_APP.storage.get('psp-01').completed && GAV_APP.storage.seriesStats(GAV_APP.manifest.series[2]).completed===1")
  page.evaluate("document.querySelector('#globalSearch').value='comunicacao';document.querySelector('#globalSearch').dispatchEvent(new Event('input'))")
@@ -33,6 +35,9 @@ with sync_playwright() as p:
  page.evaluate("GAV_APP.openSeries('1')")
  page.wait_for_selector('#seriesAudio',state='attached')
  assert page.locator('#episodeList audio').count()==1
+ assert page.locator('#episodeLearning').text_content().find('pendente')>=0
+ assert page.locator('#seekBack').count()==1 and page.locator('#seekForward').count()==1
+ assert page.locator('#studySummary').text_content().startswith('1 de 45 concluídos')
  page.evaluate("document.querySelector('#speedSeries').value='1.5';document.querySelector('#speedSeries').dispatchEvent(new Event('change'))")
  assert page.evaluate("document.querySelector('#seriesAudio').playbackRate")==1.5
  assert page.locator('[data-filter=all]').get_attribute('aria-pressed')=='true'

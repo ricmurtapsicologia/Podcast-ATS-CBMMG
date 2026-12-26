@@ -54,21 +54,23 @@
   let searchQuery = "";
   let filterMode = "all";
   let navigationEpoch = 0;
+  let pspCatalog = [];
   const normalize = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
 
   const storage = {
     get(itemId) {
       try {
         const raw = localStorage.getItem(LS.ITEM(itemId));
-        if (!raw) return {position:0, completed:false, lastPlayedAt:null};
+        if (!raw) return {position:0, completed:false, lastPlayedAt:null,duration:0};
         const parsed = JSON.parse(raw);
         return {
           position: Math.max(0, Number(parsed.position) || 0),
           completed: Boolean(parsed.completed),
-          lastPlayedAt: parsed.lastPlayedAt || null
+          lastPlayedAt: parsed.lastPlayedAt || null,
+          duration: Number.isFinite(Number(parsed.duration)) ? Math.max(0,Number(parsed.duration)) : 0
         };
       } catch {
-        return {position:0, completed:false, lastPlayedAt:null};
+        return {position:0, completed:false, lastPlayedAt:null,duration:0};
       }
     },
     set(itemId, patch) {
@@ -220,7 +222,42 @@
     });
   }
 
+  const durationFor = (id,state) => state.duration || manifest.durations?.[id] || 0;
+  function allStudyItems() {
+    const pspSeries=seriesById["3"];
+    return [...itemById.values(), ...Array.from({length:pspSeries.itemCount},(_,i)=>({
+      series:pspSeries,item:{id:"psp-"+String(i+1).padStart(2,"0"),code:"PSP "+String(i+1).padStart(2,"0"),title:pspCatalog[i]?.title || "Microaula "+(i+1)}
+    }))];
+  }
+  function studySnapshot() {
+    const entries=allStudyItems().map(record=>({...record,state:storage.get(record.item.id)}));
+    const history=entries.filter(({state})=>state.completed || state.position>1 || !!state.lastPlayedAt)
+      .sort((a,b)=>(Date.parse(b.state.lastPlayedAt)||0)-(Date.parse(a.state.lastPlayedAt)||0));
+    const completed=entries.filter(({state})=>state.completed).length;
+    const inProgress=history.filter(({state})=>!state.completed).length;
+    return {entries,history,completed,inProgress,total:entries.length};
+  }
+  function updateStudy() {
+    const summary=$("#studySummary"), history=$("#studyHistory"), resume=$("#studyResume");
+    if(!summary || !history || !resume) return;
+    const snapshot=studySnapshot();
+    summary.textContent=snapshot.completed+" de "+snapshot.total+" concluídos · "+snapshot.inProgress+" em andamento";
+    const bar=$("#studyProgress"); if(bar){bar.max=snapshot.total;bar.value=snapshot.completed;}
+    const last=storage.getLast();
+    const target=snapshot.entries.find(({series,item})=>series.id===last?.seriesId && item.id===last?.itemId) || snapshot.history[0];
+    resume.href=target?"#serie-"+target.series.id+"/"+target.item.id:"#series";
+    resume.textContent=target?"Retomar: "+target.item.code:"Iniciar os estudos";
+    history.replaceChildren();
+    if(!snapshot.history.length) {const p=document.createElement("li");p.textContent="Ainda não há histórico de escuta neste dispositivo.";history.append(p);return;}
+    snapshot.history.forEach(({series,item,state})=>{
+      const row=document.createElement("li"), link=document.createElement("a"), meta=document.createElement("span");
+      link.href="#serie-"+series.id+"/"+item.id;link.textContent=item.code+" — "+item.title;
+      meta.textContent=(state.completed?"Concluído":state.position>1?"Posição "+formatTime(state.position):"Iniciado")+(durationFor(item.id,state)>0?" · "+formatTime(durationFor(item.id,state)):"");
+      row.append(link,meta);history.append(row);
+    });
+  }
   function updateHero() {
+    updateStudy();
     const last = storage.getLast();
     const target = last?.itemId ? itemById.get(last.itemId) : null;
     if (last?.seriesId === "3" && last.itemId) {
@@ -297,15 +334,18 @@
         <div class="active-player-copy">
           <span class="section-kicker">Agora</span>
           <h3 id="activeEpisodeTitle">Selecione um episódio</h3>
-          <p id="activeEpisodeStatus">Escolha um item abaixo para começar ou retomar.</p>
+          <p id="activeEpisodeDuration" class="episode-duration">Duração disponível após carregar os metadados.</p><p id="activeEpisodeStatus">Escolha um item abaixo para começar ou retomar.</p>
         </div>
         <div id="seriesPlayerMount"></div><label class="playback-speed">Velocidade <select id="speedSeries"><option value="0.75">0,75×</option><option value="1" selected>1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="2">2×</option></select></label>
-        <div class="player-actions">
+        <div class="player-actions"><button class="text-action" type="button" id="seekBack">Voltar 15 s</button><button class="text-action" type="button" id="seekForward">Avançar 15 s</button>
           <a id="downloadActive" class="text-action" href="#" download hidden>Baixar áudio</a>
           <button id="resetActive" class="text-action" type="button" hidden>Reiniciar episódio</button>
           <button id="nextEpisode" class="btn secondary" type="button" hidden>Próximo episódio</button>
         </div>
       </section>
+      <details class="learning-details" id="episodeDetails"><summary>Conteúdo e revisão</summary>
+        <div id="episodeLearning" aria-label="Material complementar"></div>
+      </details>
       <div class="episode-index-head"><strong>Episódios</strong><span id="episodeResultCount"></span></div>
       <div class="episode-index" id="episodeIndex"></div>
       <div class="series-end-action"><button class="btn ghost" type="button" data-close-series>Fechar esta série e voltar às trilhas</button></div>`;
@@ -327,7 +367,7 @@
       row.innerHTML = `
         <button class="episode-select" type="button" data-item-id="${item.id}">
           <span class="episode-number">${String(originalIndex + 1).padStart(2, "0")}</span>
-          <span class="episode-row-copy"><strong>${item.code}: ${item.title}</strong><span>${stateLabel(item)}</span></span>
+          <span class="episode-row-copy"><strong>${item.code}: ${item.title}</strong><span>${stateLabel(item)}${durationFor(item.id,state) > 0 ? " · "+formatTime(durationFor(item.id,state)) : ""}</span></span>
           <span class="episode-row-action">${state.completed ? "Reouvir" : state.position > 1 ? "Continuar" : "Ouvir"}</span>
         </button>`;
       $("button", row)?.addEventListener("click", () => selectAudioItem(series, item, {updateHash:true, focusPlayer:true, play:true}));
@@ -341,6 +381,7 @@
     const state = storage.get(item.id);
     const title = $("#activeEpisodeTitle", dom.list);
     const status = $("#activeEpisodeStatus", dom.list);
+    const duration=$("#activeEpisodeDuration",dom.list); if(duration)duration.textContent=durationFor(item.id,state)>0?"Duração: "+formatTime(durationFor(item.id,state)):"Duração disponível após carregar os metadados.";
     const download = $("#downloadActive", dom.list);
     const reset = $("#resetActive", dom.list);
     const next = $("#nextEpisode", dom.list);
@@ -362,6 +403,7 @@
 
   function selectAudioItem(series, item, options = {}) {
     activeItem=item;
+    window.GAV_LEARNING?.render($("#episodeLearning",dom.list),item.id);
     const controller=ensurePlayer();
     controller.select({id:item.id,seriesId:series.id,url:item.url,play:options.play===true,onUpdate(event) {
       if(activeSeries!==series || activeItem?.id!==item.id) return;
@@ -371,7 +413,7 @@
         if(status) status.textContent="Não foi possível reproduzir; tente novamente.";
         return;
       }
-      if(event!=="progress" && event!=="metadata") {renderEpisodeRows(series);renderSeries();updateHero();}
+      if(event!=="progress") {renderEpisodeRows(series);renderSeries();updateHero();}
       if(event==="play") announce("Reproduzindo "+item.code);
       if(event==="ended") announce(item.code+" concluído.");
     }});
@@ -386,6 +428,8 @@
     searchQuery = "";
     const controller=ensurePlayer();
     controller.mount($("#seriesPlayerMount",dom.list),"seriesAudio","Player da série");
+    $("#seekBack",dom.list)?.addEventListener("click",()=>{if(controller.seek(-15))announce("Retrocedeu 15 segundos.");});
+    $("#seekForward",dom.list)?.addEventListener("click",()=>{if(controller.seek(15))announce("Avançou até 15 segundos.");});
     const speed=$("#speedSeries",dom.list); if(speed){speed.value=String(controller.rate);speed.addEventListener("change",e=>controller.speed(Number(e.target.value)));}
     const search = $("#episodeSearch", dom.list);
     search?.addEventListener("input", event => {
@@ -478,6 +522,7 @@
     activeSeries = null;
     dom.panel?.classList.remove("is-open");
     if (dom.list) dom.list.innerHTML = "";
+    updateHero();
     history.replaceState(null, "", `${location.pathname}${location.search}#series`);
     announce("Trilha fechada. Séries disponíveis.");
     window.setTimeout(() => scrollTo($("#series")), 20);
@@ -501,16 +546,15 @@
     const input = $("#globalSearch");
     const results = $("#globalResults");
     if (!input || !results) return;
-    let pspCards = [];
-    fetch("psp-cards.json").then(r => {if(!r.ok) throw Error(); return r.json();}).then(cards => {pspCards = cards; render();}).catch(()=>{});
+    fetch("psp-cards.json").then(r => {if(!r.ok) throw Error(); return r.json();}).then(cards => {pspCatalog = Array.isArray(cards)?cards:[]; updateStudy(); render();}).catch(()=>{});
     function render() {
       const q = normalize(input.value.trim());
       results.replaceChildren();
       if (!q) return;
-      const records = [...itemById.values(), ...pspCards.map((card,i)=>({series:seriesById["3"], item:{id:"psp-"+String(i+1).padStart(2,"0"),code:"PSP "+card.n,title:card.title,keywords:[card.phase,card.tag,card.objective].join(" ")}}))];
+      const records = [...itemById.values(), ...pspCatalog.map((card,i)=>({series:seriesById["3"], item:{id:"psp-"+String(i+1).padStart(2,"0"),code:"PSP "+card.n,title:card.title,keywords:[card.phase,card.tag,card.objective].join(" ")}}))];
       const found = records.filter(({series,item}) => q.split(/\s+/).every(token=>normalize([series.shortTitle,item.code,item.title,item.keywords].join(" ")).includes(token)));
       const count = document.createElement("p");
-      count.textContent = found.length + " resultado(s)" + (!pspCards.length ? " — PSP ainda não disponível na busca." : "");
+      count.textContent = found.length + " resultado(s)" + (!pspCatalog.length ? " — PSP ainda não disponível na busca." : "");
       results.append(count);
       found.forEach(({series,item})=>{
         const link = document.createElement("a");
@@ -525,6 +569,13 @@
 
   function bind() {
     bindGlobalSearch();
+    $("#meu-estudo")?.addEventListener("click",event=>{
+      const link=event.target.closest?.("a[href]");
+      const route=link?.getAttribute("href")?.match(/^#serie-(\d)(?:\/([a-z0-9-]+))?$/i);
+      if(!route)return;
+      event.preventDefault();
+      openSeries(route[1],route[2]||null,{updateHash:true,scroll:true});
+    });
     dom.aboutToggle?.addEventListener("click", () => setAbout(!dom.aboutContent.classList.contains("is-open")));
     dom.aboutOpen?.addEventListener("click", () => { setAbout(true); scrollTo($("#sobre")); });
     dom.back?.addEventListener("click", closeSeries);
@@ -557,6 +608,6 @@
     }
   }
 
-  window.GAV_APP = Object.freeze({openSeries, closeSeries, storage, manifest});
+  window.GAV_APP = Object.freeze({openSeries, closeSeries, storage, manifest, studySnapshot});
   document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", init, {once:true}) : init();
 })();

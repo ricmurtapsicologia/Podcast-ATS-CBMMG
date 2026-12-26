@@ -1,7 +1,7 @@
 """Prepare strictly non-production fixture for Lighthouse. No live login or real audio."""
 import pathlib,re,shutil,sys
 root=pathlib.Path(__file__).resolve().parents[1]; out=pathlib.Path(sys.argv[1]);out.mkdir(parents=True,exist_ok=True)
-safe=['app.js','content-manifest.js','psp.js','psp-cards.json','player-v5.js','a11y-v4.js','styles.css','psp.css','learning-v4.css','assets-v4.css','podcast-auth.css']
+safe=['app.js','content-manifest.js','psp.js','psp-cards.json','player-v5.js','learning-v5.js','a11y-v4.js','styles.css','psp.css','learning-v4.css','assets-v4.css','podcast-auth.css']
 for name in safe: shutil.copyfile(root/name,out/name)
 for folder,glob in [('assets/img','*'),('assets','psp-*.svg')]:
  for path in (root/folder).glob(glob):

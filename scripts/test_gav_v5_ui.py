@@ -6,7 +6,7 @@ AS=ROOT/'node_modules'/'axe-core'/'axe.min.js'
 audio=io.BytesIO()
 with wave.open(audio,'wb') as w:
  w.setnchannels(1);w.setsampwidth(2);w.setframerate(8000);w.writeframes(b'\0\0'*24000)
-SAFE={'index.html','app.js','content-manifest.js','psp.js','psp-cards.json','player-v5.js','a11y-v4.js','styles.css','psp.css','learning-v4.css','assets-v4.css','podcast-auth.css'}
+SAFE={'index.html','app.js','content-manifest.js','psp.js','psp-cards.json','player-v5.js','learning-v5.js','a11y-v4.js','styles.css','psp.css','learning-v4.css','assets-v4.css','podcast-auth.css'}
 def route(r):
  u=r.request.url
  if not u.startswith('https://gav.test/'): return r.abort()
@@ -32,10 +32,14 @@ with sync_playwright() as p:
   page.route('**/*',route)
   page.goto('https://gav.test/')
   page.wait_for_function("window.GAV_APP && document.querySelectorAll('.series-card').length===3")
-  for state in ['home','series1','psp']:
-   if state!='home':
-    page.evaluate(f"GAV_APP.openSeries('{1 if state=='series1' else 3}')")
-    page.wait_for_selector('#seriesAudio' if state=='series1' else '#pspSharedAudio',state='attached')
+  for state in ['home','study','series1','series1_details','psp','psp_details']:
+   if state=='study':
+    page.locator('.study-history summary').click()
+   elif state in ['series1','series1_details','psp','psp_details']:
+    page.evaluate(f"GAV_APP.openSeries('{1 if state.startswith('series1') else 3}')")
+    page.wait_for_selector('#seriesAudio' if state.startswith('series1') else '#pspSharedAudio',state='attached')
+    if state.endswith('details'):
+     page.locator('.learning-details summary').click()
    page.wait_for_timeout(100)
    overflow=page.evaluate('Math.max(document.documentElement.scrollWidth,document.body.scrollWidth)-innerWidth')
    page.add_script_tag(path=str(AS))
@@ -46,4 +50,4 @@ with sync_playwright() as p:
 print("SYNTHETIC_UI_RESULTS "+json.dumps(results,separators=(',',':')))
 bad=[r for r in results if r['overflow_px']>1 or any(v['impact'] in ('critical','serious') for v in r['violations'])]
 assert not bad, f"{len(bad)} synthetic viewport/state combinations have overflow or serious/critical axe violations"
-print("PASS: synthetic responsiveness and axe (15 state/viewport combinations); real authentication and human WCAG verification excluded.")
+print("PASS: synthetic responsiveness and axe (30 state/viewport combinations); real authentication and human WCAG verification excluded.")
