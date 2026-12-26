@@ -151,9 +151,27 @@ with sync_playwright() as p:
     assert state["completed"] is False
     assert "a1-005" in page.evaluate("localStorage.getItem('gav:v4:last-item')")
 
-    # Real media end, not a dispatched event that would falsely mark completion.
-    audio.evaluate("el => { el.currentTime = Math.max(0,el.duration - 0.20); return el.play(); }")
-    page.wait_for_function("() => JSON.parse(localStorage.getItem('gav:v4:item:a1-005') || '{}').completed === true", timeout=10000)
+    # Exercise the real, uninterrupted end of this canonical episode at a supported rate.
+    # A seek to the last audio frame can race Chromium's asynchronous seek/decode.
+    audio.evaluate("""async el => {
+      el.pause();
+      if (el.currentTime !== 0) await new Promise((resolve,reject) => {
+        const t=setTimeout(()=>reject(new Error('seek to start timeout')),10000);
+        el.addEventListener('seeked',()=>{clearTimeout(t);resolve();},{once:true});
+        el.currentTime=0;
+      });
+    }""")
+    page.locator("#speedSeries").select_option("2")
+    try:
+        audio.evaluate("""el => new Promise((resolve,reject)=>{
+          const t=setTimeout(()=>reject(new Error('natural media end timeout')),45000);
+          el.addEventListener('ended',()=>{clearTimeout(t);resolve();},{once:true});
+          el.play().catch(reject);
+        })""")
+        page.wait_for_function("() => JSON.parse(localStorage.getItem('gav:v4:item:a1-005') || '{}').completed === true", timeout=5000)
+    except Exception:
+        print("PLAYER_DIAGNOSTIC",audio.evaluate("el=>({ended:el.ended,paused:el.paused,seeking:el.seeking,time:el.currentTime,duration:el.duration,readyState:el.readyState,rate:el.playbackRate})"))
+        raise
     state = json.loads(page.evaluate("localStorage.getItem('gav:v4:item:a1-005')"))
     assert state["completed"] is True, state
     page.locator('[data-filter="completed"]').click()
