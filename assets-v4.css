@@ -1,4 +1,6 @@
-/* GAV v5 candidate artwork only. Access gate behavior is unchanged. */
+/* GAV v5 — artwork and safe presentation of the existing shared access gate. */
+html.cats-auth-locked .page,html.cats-auth-locked .skip-link,html.cats-auth-locked #onboarding,
+html.gav-auth-failed .page,html.gav-auth-failed .skip-link,html.gav-auth-failed #onboarding{visibility:hidden}
 :root{--hero-image:url("assets/img/hero.jpg")}
 .hero{--hero-image:url("assets/img/hero.jpg");--hero-image:url("assets/img/hero-v5-1200.webp")}
 .hero .hero-inner{min-height:clamp(330px,32vw,430px)}

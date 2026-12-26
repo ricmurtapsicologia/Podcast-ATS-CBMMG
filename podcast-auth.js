@@ -128,7 +128,7 @@
     }
 
     gate.dataset.gavBranded = "true";
-    document.documentElement.classList.remove("gav-auth-pending");
+    document.documentElement.classList.remove("gav-auth-pending", "gav-auth-failed");
     return true;
   }
 
@@ -141,7 +141,7 @@
 
     window.setTimeout(() => {
       if (document.getElementById("catsAuthGate")) return;
-      observer.disconnect();
+      // Keep observing: a slow network may deliver the shared gate after the timeout.
       document.documentElement.classList.remove("gav-auth-pending");
       document.documentElement.classList.add("gav-auth-failed");
     }, 5000);

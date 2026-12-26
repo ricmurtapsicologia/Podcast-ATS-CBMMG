@@ -2,7 +2,7 @@ name: Girando a Ampulheta — Experience Gate
 
 on:
   push:
-    branches: [main, refactor/learning-experience-v4]
+    branches: [main, gav/v5-learning-experience]
     paths:
       - 'index.html'
       - 'podcast-auth.js'
@@ -10,6 +10,9 @@ on:
       - 'podcast-auth.css'
       - 'app.js'
       - 'player-v5.js'
+      - 'learning-v5.js'
+      - 'scripts/test_gav_v5_learning.cjs'
+      - 'scripts/test_gav_public_gate.py'
       - 'scripts/test_gav_v5_state.cjs'
       - 'scripts/test_gav_v5_player.cjs'
       - 'assets/psp-v5-*.svg'
@@ -39,6 +42,9 @@ on:
       - 'podcast-auth.css'
       - 'app.js'
       - 'player-v5.js'
+      - 'learning-v5.js'
+      - 'scripts/test_gav_v5_learning.cjs'
+      - 'scripts/test_gav_public_gate.py'
       - 'scripts/test_gav_v5_state.cjs'
       - 'scripts/test_gav_v5_player.cjs'
       - 'assets/psp-v5-*.svg'
@@ -70,13 +76,27 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*.html
+            /*.js
+            /*.css
+            /psp-cards.json
+            /assets/img/
+            /assets/psp-*.svg
+            /assets/audio/serie-1/
+            /assets/audio/serie-2/
+            /assets/audio/serie-3/
+            /scripts/
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Gate estrutural da experiência
         run: python scripts/validate_learning_v4.py
       - name: Unit tests de estado e player v5
-        run: node scripts/test_gav_v5_state.cjs && node scripts/test_gav_v5_player.cjs
+        run: node scripts/test_gav_v5_state.cjs && node scripts/test_gav_v5_player.cjs && node scripts/test_gav_v5_learning.cjs
       - name: Gate estrutural da autenticação
         run: python scripts/validate_auth_gate.py
       - name: Instalar Playwright e axe-core
@@ -103,7 +123,7 @@ jobs:
           import urllib.request
 
           url = 'https://ricmurtapsicologia.github.io/Podcast-ATS-CBMMG/'
-          marker = 'gav-learning-v5-candidate-20261226'
+          marker = 'gav-learning-v5-20261226-r1'
           last = None
           for attempt in range(1, 31):
               try:
@@ -127,9 +147,6 @@ jobs:
                   raise RuntimeError(f'GitHub Pages não convergiu: {last}')
               time.sleep(5)
           PY
-      - name: E2E da versão pública
+      - name: Gate público, sem criar sessão ou inserir credenciais
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: python scripts/smoke_player_e2e.py https://ricmurtapsicologia.github.io/Podcast-ATS-CBMMG/
-      - name: Axe-core da versão pública
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: python scripts/a11y_smoke.py https://ricmurtapsicologia.github.io/Podcast-ATS-CBMMG/
+        run: python scripts/test_gav_public_gate.py https://ricmurtapsicologia.github.io/Podcast-ATS-CBMMG/

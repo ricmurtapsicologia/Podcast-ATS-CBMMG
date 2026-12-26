@@ -10,7 +10,7 @@ audio_protection = (ROOT / "audio-protection.js").read_text(encoding="utf-8")
 assert 'class="gav-auth-pending"' in index
 assert 'data-cats-auth' in index
 assert 'podcast-auth.css?v=20260905-2' in index
-assert 'podcast-auth.js?v=20261012-cfsd' in index
+assert 'podcast-auth.js?v=20261226-gav-v5-r1' in index
 assert 'https://ricmurtapsicologia.github.io/Curso-ATS/auth.js?v=20260905-2' in index
 assert 'audio-protection.js?v=20261007-1788728' in index
 assert '/Curso-ATS/auth.css' not in index

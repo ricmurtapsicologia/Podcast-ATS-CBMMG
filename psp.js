@@ -11,7 +11,7 @@
 
   function loadCards() {
     if (!cardsPromise) {
-      cardsPromise = fetch("psp-cards.json", {cache:"no-store"}).then(response => {
+      cardsPromise = fetch("psp-cards.json?v="+encodeURIComponent(window.GAV_MANIFEST?.release || "v5"), {cache:"no-store"}).then(response => {
         if (!response.ok) throw new Error("Não foi possível carregar os cards PSP.");
         return response.json();
       }).catch(error => { cardsPromise = null; throw error; });

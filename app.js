@@ -55,6 +55,8 @@
   let filterMode = "all";
   let navigationEpoch = 0;
   let pspCatalog = [];
+  let accessGranted = false;
+  let experienceBound = false;
   const normalize = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
 
   const storage = {
@@ -163,7 +165,7 @@
     dom.onboarding.classList.add("is-open");
     dom.onboarding.setAttribute("aria-hidden", "false");
     document.documentElement.style.overflow = "hidden";
-    window.setTimeout(() => dom.onboardStart?.focus(), 40);
+    window.setTimeout(() => { if (accessGranted && dom.onboarding?.classList.contains("is-open")) dom.onboardStart?.focus(); }, 40);
   }
 
   function closeOnboard() {
@@ -338,7 +340,6 @@
         </div>
         <div id="seriesPlayerMount"></div><label class="playback-speed">Velocidade <select id="speedSeries"><option value="0.75">0,75×</option><option value="1" selected>1×</option><option value="1.25">1,25×</option><option value="1.5">1,5×</option><option value="2">2×</option></select></label>
         <div class="player-actions"><button class="text-action" type="button" id="seekBack">Voltar 15 s</button><button class="text-action" type="button" id="seekForward">Avançar 15 s</button>
-          <a id="downloadActive" class="text-action" href="#" download hidden>Baixar áudio</a>
           <button id="resetActive" class="text-action" type="button" hidden>Reiniciar episódio</button>
           <button id="nextEpisode" class="btn secondary" type="button" hidden>Próximo episódio</button>
         </div>
@@ -382,12 +383,10 @@
     const title = $("#activeEpisodeTitle", dom.list);
     const status = $("#activeEpisodeStatus", dom.list);
     const duration=$("#activeEpisodeDuration",dom.list); if(duration)duration.textContent=durationFor(item.id,state)>0?"Duração: "+formatTime(durationFor(item.id,state)):"Duração disponível após carregar os metadados.";
-    const download = $("#downloadActive", dom.list);
     const reset = $("#resetActive", dom.list);
     const next = $("#nextEpisode", dom.list);
     if (title) title.textContent = `${item.code}: ${item.title}`;
     if (status) status.textContent = state.completed ? "Concluído. Você pode reouvir ou seguir para o próximo episódio." : state.position > 1 ? `Progresso salvo em ${formatTime(state.position)}.` : "Pronto para ouvir.";
-    if (download) { download.href = item.url; download.hidden = false; }
     if (reset) reset.hidden = !(state.completed || state.position > 1);
     const index = series.items.findIndex(candidate => candidate.id === item.id);
     if (next) {
@@ -488,7 +487,7 @@
 
   async function openSeries(id, targetItemId = null, options = {}) {
     const series = seriesById[String(id)];
-    if (!series || series.status !== "available") return;
+    if (!accessGranted || !series || series.status !== "available") return;
     const epoch = ++navigationEpoch;
     playerController?.clear();
     activeSeries = series;
@@ -546,7 +545,7 @@
     const input = $("#globalSearch");
     const results = $("#globalResults");
     if (!input || !results) return;
-    fetch("psp-cards.json").then(r => {if(!r.ok) throw Error(); return r.json();}).then(cards => {pspCatalog = Array.isArray(cards)?cards:[]; updateStudy(); render();}).catch(()=>{});
+    fetch("psp-cards.json?v="+encodeURIComponent(manifest.release)).then(r => {if(!r.ok) throw Error(); return r.json();}).then(cards => {pspCatalog = Array.isArray(cards)?cards:[]; updateStudy(); render();}).catch(()=>{});
     function render() {
       const q = normalize(input.value.trim());
       results.replaceChildren();
@@ -592,20 +591,65 @@
       trapOnboardFocus(event);
     });
     window.addEventListener("hashchange", () => {
+      if (!accessGranted) return;
       const route = parseHash();
       if (route && (activeSeries?.id !== route.seriesId || (route.itemId && activeItem?.id !== route.itemId))) openSeries(route.seriesId, route.itemId, {updateHash:false, scroll:true});
     });
   }
 
-  async function init() {
-    storage.migrateLegacy();
+  async function startExperience() {
+    if (!experienceBound) {
+      experienceBound = true;
+      storage.migrateLegacy();
+      bind();
+    }
     renderSeries();
     updateHero();
-    bind();
     const routed = await restoreFromHash();
-    if (!routed) {
+    if (!routed && accessGranted) {
       try { if (localStorage.getItem(LS.ONBOARD) !== "1") openOnboard(); } catch { openOnboard(); }
     }
+  }
+
+  function init() {
+    // Follow the existing ATS/CATS access gate; no change to policy or credentials.
+    // Fixtures that omit the gate are isolated browser tests only.
+    const fixture = document.documentElement.dataset.syntheticSession === "true";
+    const hasGate = !fixture;
+    let previous = null;
+    function syncAccess() {
+      const gate = document.getElementById("catsAuthGate");
+      const html = document.documentElement;
+      const granted = !hasGate || (gate?.hidden === true && gate.dataset.gavBranded === "true" &&
+        !html.classList.contains("gav-auth-pending") && !html.classList.contains("gav-auth-failed") &&
+        !html.classList.contains("cats-auth-locked"));
+      if (granted === previous) return;
+      previous = granted;
+      accessGranted = granted;
+      for (const element of [$(".page"), $(".skip-link"), dom.onboarding]) {
+        if (element) element.inert = !granted;
+      }
+      if (granted) {
+        startExperience().catch(() => announce("Não foi possível inicializar a biblioteca. Atualize a página."));
+      } else {
+        navigationEpoch++;
+        playerController?.clear();
+        activeSeries = null;
+        activeItem = null;
+        dom.panel?.classList.remove("is-open");
+        dom.list?.replaceChildren();
+        dom.onboarding?.classList.remove("is-open");
+        dom.onboarding?.setAttribute("aria-hidden", "true");
+        document.documentElement.style.overflow = "";
+      }
+    }
+    if (hasGate) {
+      new MutationObserver(syncAccess).observe(document.documentElement, {
+        subtree: true, childList: true, attributes: true,
+        attributeFilter: ["hidden", "class", "data-gav-branded"]
+      });
+    }
+    syncAccess();
   }
 
   window.GAV_APP = Object.freeze({openSeries, closeSeries, storage, manifest, studySnapshot});

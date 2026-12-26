@@ -14,7 +14,7 @@ assets_css = (ROOT / "assets-v4.css").read_text(encoding="utf-8")
 a11y = (ROOT / "a11y-v4.js").read_text(encoding="utf-8")
 cards = json.loads((ROOT / "psp-cards.json").read_text(encoding="utf-8"))
 
-CORE_RELEASE = "gav-learning-v5-candidate-20261226"
+CORE_RELEASE = "gav-learning-v5-20261226-r1"
 LEGACY_RELEASE = "gav-learning-v4-20260902"
 release_match = re.search(r'<meta name="gav-release" content="([^"]+)"', index)
 assert release_match, "meta gav-release ausente"
@@ -24,7 +24,7 @@ for path in ("styles.css", "psp.css", "learning-v4.css", "assets-v4.css", "conte
     version = CORE_RELEASE if path in ("learning-v4.css","content-manifest.js","psp.js","app.js","assets-v4.css") else LEGACY_RELEASE
     assert f'{path}?v={version}' in index, f"asset central fora da release canônica: {path}"
 assert 'audio-protection.js?v=20261007-1788728' in index
-assert 'podcast-auth.js?v=20261012-cfsd' in index
+assert 'podcast-auth.js?v=20261226-gav-v5-r1' in index
 
 assert manifest.count('assets/audio/serie-1/a1-') == 21
 assert manifest.count('assets/audio/serie-2/a2-') == 14
@@ -67,4 +67,4 @@ for asset in ("hero.jpg", "series-1.jpg", "series-2.jpg", "series-3.jpg"):
     path = ROOT / "assets" / "img" / asset
     assert path.exists() and path.stat().st_size > 1000, f"asset local ausente: {path}"
 
-print("PASS: gate estrutural GAV v5 candidato — release canônica preservada, autenticação corrigida, proteção de áudio, manifesto, estado, player único, PSP, acessibilidade e assets locais.")
+print("PASS: gate estrutural GAV v5 — release canônica preservada, autenticação corrigida, proteção de áudio, manifesto, estado, player único, PSP, acessibilidade e assets locais.")

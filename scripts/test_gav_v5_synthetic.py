@@ -15,7 +15,7 @@ with sync_playwright() as p:
   name=u.removeprefix("https://gav.test/").split('?')[0]
   path=ROOT/(name or 'index.html')
   if name in ('','index.html'):
-   html=path.read_text()
+   html=path.read_text().replace('class="gav-auth-pending"','data-synthetic-session="true"')
    html=re.sub(r'<script[^>]*src="(?:https:[^"]+|podcast-auth.js[^"]*|audio-protection.js[^"]*)"[^>]*></script>','',html)
    return r.fulfill(status=200,content_type='text/html',body=html)
   if path.is_file():

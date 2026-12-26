@@ -26,6 +26,7 @@ def authorize(page, onboard_done: bool = True) -> None:
     page.reload(wait_until="networkidle")
     page.wait_for_selector('#catsAuthGate[data-gav-branded="true"]', state="attached")
     assert page.locator("#catsAuthGate").is_hidden()
+    page.wait_for_function("document.querySelectorAll('.series-card').length === 3 && !document.querySelector('.page').inert")
 
 
 def audit(page, label: str) -> None:

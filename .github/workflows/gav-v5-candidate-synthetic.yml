@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/gav-v5-candidate-synthetic.yml'
       - 'app.js'
+      - 'podcast-auth.js'
+      - 'assets-v4.css'
       - 'index.html'
       - 'player-v5.js'
       - 'learning-v5.js'

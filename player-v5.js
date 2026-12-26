@@ -4,6 +4,10 @@
     const media = document.createElement("audio");
     media.controls = true;
     media.preload = "none";
+    media.setAttribute("controlsList", "nodownload noremoteplayback");
+    media.setAttribute("disableRemotePlayback", "");
+    media.setAttribute("draggable", "false");
+    try { media.disableRemotePlayback = true; } catch {}
     let current = null, ready = false, tick = 0, rate = 1, played = false;
     const matches = () => current && media.isConnected && media.src === current.url && (!media.currentSrc || media.currentSrc === current.url);
     const notify = event => { if (matches()) current.onUpdate?.(event); };
@@ -11,6 +15,9 @@
       if (!matches() || !ready || !played || media.ended || !Number.isFinite(media.currentTime)) return;
       storage.set(current.id, {position:media.currentTime, lastPlayedAt:new Date().toISOString()});
     };
+    window.addEventListener?.("pagehide", save);
+    document.addEventListener?.("visibilitychange", () => { if (document.hidden) save(); });
+    media.addEventListener("seeked", () => { if (matches() && ready) { save(); notify("seek"); } });
     media.addEventListener("loadedmetadata", () => {
       if (!matches()) return;
       ready = true;
