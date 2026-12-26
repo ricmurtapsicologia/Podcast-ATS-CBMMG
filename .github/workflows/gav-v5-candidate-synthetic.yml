@@ -4,6 +4,8 @@ on:
     branches: [gav/v5-learning-experience]
     paths:
       - '.github/workflows/gav-v5-candidate-synthetic.yml'
+      - 'app.js'
+      - 'scripts/test_gav_v5_ui.py'
 permissions:
   contents: read
 jobs:
