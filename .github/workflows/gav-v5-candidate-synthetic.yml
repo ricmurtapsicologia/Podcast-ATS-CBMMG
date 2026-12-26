@@ -37,6 +37,7 @@ jobs:
             /scripts/test_gav_v5_player.cjs
             /scripts/test_gav_v5_synthetic.py
             /scripts/test_gav_v5_ui.py
+            /scripts/gav_synthetic_lighthouse.py
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
@@ -50,8 +51,18 @@ jobs:
         run: |
           pip install playwright
           playwright install --with-deps chromium
-          npm install --no-save axe-core
+          npm install --no-save axe-core lighthouse
       - name: Isolated synthetic browser tests (network intercepted)
         run: python scripts/test_gav_v5_synthetic.py
       - name: Responsive and automated accessibility gates (synthetic only)
         run: python scripts/test_gav_v5_ui.py
+      - name: Lighthouse synthetic candidate (no authenticated claims)
+        run: |
+          python scripts/gav_synthetic_lighthouse.py /tmp/gav-lh-site
+          python -m http.server 8765 --bind 127.0.0.1 --directory /tmp/gav-lh-site >/tmp/gav-lh-http.log 2>&1 &
+          PID=$!
+          trap 'kill "$PID" || true' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 0.5; done
+          export CHROME_PATH="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
+          npx --no-install lighthouse http://127.0.0.1:8765/ --only-categories=performance,accessibility,best-practices --chrome-flags="--headless --no-sandbox --disable-dev-shm-usage" --output=json --output-path=/tmp/gav-lh.json --quiet
+          python -c 'import json; r=json.load(open("/tmp/gav-lh.json")); s={k:round(r["categories"][k]["score"]*100) for k in ["performance","accessibility","best-practices"]}; print("SYNTHETIC_LIGHTHOUSE",s); assert s["performance"]>=90 and s["accessibility"]>=95 and s["best-practices"]>=95,s'
