@@ -325,7 +325,7 @@
       row.className = `episode-row${activeItem?.id === item.id ? " is-active" : ""}${state.completed ? " is-complete" : ""}`;
       row.dataset.itemId = item.id;
       row.innerHTML = `
-        <button class="episode-select" type="button" data-item-id="${item.id}" aria-label="${state.completed ? "Reouvir" : state.position > 1 ? "Retomar" : "Ouvir"} ${item.code}: ${item.title}">
+        <button class="episode-select" type="button" data-item-id="${item.id}">
           <span class="episode-number">${String(originalIndex + 1).padStart(2, "0")}</span>
           <span class="episode-row-copy"><strong>${item.code}: ${item.title}</strong><span>${stateLabel(item)}</span></span>
           <span class="episode-row-action">${state.completed ? "Reouvir" : state.position > 1 ? "Continuar" : "Ouvir"}</span>
