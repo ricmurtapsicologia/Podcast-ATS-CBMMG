@@ -1,0 +1,51 @@
+name: GAV v5 — candidate synthetic checks only
+on:
+  push:
+    branches: [gav/v5-learning-experience]
+    paths:
+      - '.github/workflows/gav-v5-candidate-synthetic.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /index.html
+            /app.js
+            /content-manifest.js
+            /psp.js
+            /psp-cards.json
+            /player-v5.js
+            /a11y-v4.js
+            /styles.css
+            /psp.css
+            /learning-v4.css
+            /assets-v4.css
+            /podcast-auth.css
+            /assets/img/
+            /assets/psp-*.svg
+            /scripts/validate_learning_v4.py
+            /scripts/test_gav_v5_state.cjs
+            /scripts/test_gav_v5_player.cjs
+            /scripts/test_gav_v5_synthetic.py
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Structural and unit checks (no authentication)
+        run: |
+          node --check app.js && node --check psp.js && node --check player-v5.js && node --check a11y-v4.js
+          node scripts/test_gav_v5_state.cjs
+          node scripts/test_gav_v5_player.cjs
+          python scripts/validate_learning_v4.py
+      - name: Install browser test dependencies
+        run: |
+          pip install playwright
+          playwright install --with-deps chromium
+      - name: Isolated synthetic browser tests (network intercepted)
+        run: python scripts/test_gav_v5_synthetic.py
