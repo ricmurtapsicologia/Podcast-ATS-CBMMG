@@ -12,7 +12,7 @@ with sync_playwright() as p:
         assert page.locator("#catsAuthSubmit").is_visible()
         assert page.locator(".page").evaluate("el=>el.inert")
         assert page.locator("audio").count()==0
-        assert page.locator('meta[name="gav-release"]').get_attribute("content")=="gav-learning-v5-20261226-r1"
+        assert page.locator('meta[name="gav-release"]').get_attribute("content")=="gav-learning-v5-20261226-r2"
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
         page.close()
     browser.close()

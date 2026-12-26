@@ -106,7 +106,9 @@ def check_series2() -> None:
             assert len(e["roles"]) >= 2
             identities = e.get("voice_identity", {})
             assert identities and len(set(identities.values())) >= 2, e
-        token = f"assets/audio/serie-2/{e['output']}?v={report['version']}"
+        # The report contains mixed releases; validate each master against its own recorded revision.
+        assert e.get("version"), e["output"]
+        token = f"assets/audio/serie-2/{e['output']}?v={e['version']}"
         assert token in MANIFEST, token
 
 

@@ -7,6 +7,16 @@
     script.src = "https://ricmurtapsicologia.github.io/Curso-ATS/auth-extra.js?v=20261012-cfsd";
     script.async = false;
     script.dataset.atsSharedAccess = "true";
+    // Only if the shared loader itself fails, load the current canonical policy once.
+    script.addEventListener("error", () => {
+      if (document.querySelector('script[src*="/Curso-ATS/access-2026.js"]')) return;
+      const fallback = document.createElement("script");
+      fallback.src = "https://ricmurtapsicologia.github.io/Curso-ATS/access-2026.js?v=20261012-cfsd";
+      fallback.async = false;
+      fallback.dataset.catsAccess = "fallback";
+      fallback.addEventListener("load", () => { fallback.dataset.catsLoaded = "1"; }, {once:true});
+      document.head.appendChild(fallback);
+    }, {once:true});
     document.head.appendChild(script);
   }
 

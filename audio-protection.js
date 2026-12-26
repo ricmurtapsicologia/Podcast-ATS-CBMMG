@@ -1,22 +1,8 @@
 (() => {
   "use strict";
 
-  const ACCESS_URL = "https://ricmurtapsicologia.github.io/Curso-ATS/access-2026.js?v=20261007-1788728";
-  const ACCESS_HOTFIX_URL = "https://ricmurtapsicologia.github.io/Curso-ATS/access-hotfix-20260918.js?v=20260918-2";
+  // The shared policy is loaded only by podcast-auth.js, not by media protection.
   const AUDIO_URL = /\.(?:mp3|m4a|aac|wav|ogg)(?:$|[?#])/i;
-
-  function loadAccess(src, marker) {
-    if (document.querySelector(`script[src*="${marker}"]`)) return;
-    const script = document.createElement("script");
-    script.src = src;
-    script.async = false;
-    document.head.appendChild(script);
-  }
-
-  function loadCanonicalAccess() {
-    loadAccess(ACCESS_URL, "access-2026.js");
-    loadAccess(ACCESS_HOTFIX_URL, "access-hotfix-20260918.js");
-  }
 
   function block(event) {
     event.preventDefault();
@@ -63,7 +49,6 @@
     if (isDirectAudioAction(link)) block(event);
   }
 
-  loadCanonicalAccess();
   document.addEventListener("click", blockDirectAudioLink, true);
   document.addEventListener("auxclick", blockDirectAudioLink, true);
   document.addEventListener("contextmenu", event => {

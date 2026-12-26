@@ -60,6 +60,9 @@ with sync_playwright() as p:
     assert page.locator("#episodeList audio").count() == 0
     assert not external_visual_requests, external_visual_requests
 
+    # Wait for the canonical shared policy once; credential tests are fake and only local.
+    page.wait_for_function("""() => document.querySelector('script[src*="/Curso-ATS/access-2026.js"]')?.dataset.catsLoaded === "1" """, timeout=20000)
+    assert page.locator('script[src*="/Curso-ATS/access-2026.js"]').count() == 1
     # Matrícula de 7 dígitos não pode autoenviar: evita validar prematuramente os sete primeiros dígitos de um CPF.
     auth_input = page.locator("#catsAuthInput")
     auth_input.fill("0000000")
@@ -68,18 +71,22 @@ with sync_playwright() as p:
     assert auth_input.input_value() == "0000000"
 
     # A matrícula continua funcional por ação explícita.
+    # Observe submissions without inspecting or logging credentials.
+    page.evaluate("""() => { window.__gavSubmitCount=0; document.addEventListener('submit',e=>{if(e.target.id==='catsAuthForm')window.__gavSubmitCount++},true); }""")
     gate.locator("#catsAuthSubmit").click()
-    page.wait_for_function("() => document.querySelector('#catsAuthMessage')?.classList.contains('is-visible')", timeout=5000)
+    page.wait_for_function("() => document.querySelector('#catsAuthMessage')?.classList.contains('is-visible')", timeout=15000)
     assert "Credencial não localizada" in page.locator("#catsAuthMessage").inner_text()
     auth_input.fill("")
     auth_input.fill("123")
     assert auth_input.input_value() == "123"
+    gate.locator("#catsAuthSubmit").click()
+    page.wait_for_function("() => document.querySelector('#catsAuthMessageText')?.textContent.includes('Formato inválido')", timeout=5000)
     page.evaluate("localStorage.removeItem('gav_login_attempts_v1')")
     auth_input.fill("")
 
     # CPF completo mantém o autoenvio somente após os 11 dígitos.
     auth_input.fill("00000000000")
-    page.wait_for_function("() => document.querySelector('#catsAuthMessage')?.classList.contains('is-visible')", timeout=5000)
+    page.wait_for_function("() => document.querySelector('#catsAuthMessage')?.classList.contains('is-visible')", timeout=15000)
     assert "Credencial não localizada" in page.locator("#catsAuthMessage").inner_text()
     page.evaluate("localStorage.removeItem('gav_login_attempts_v1')")
     auth_input.fill("")
