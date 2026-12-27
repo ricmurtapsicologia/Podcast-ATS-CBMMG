@@ -118,7 +118,7 @@ with sync_playwright() as p:
     assert page.locator(".series-card").count() == 3
     assert page.locator("#heroPrimary").inner_text().strip() == "Explorar as séries"
     image_sources = page.locator(".series-card img").evaluate_all("els => els.map(el => el.getAttribute('src'))")
-    assert image_sources == ["assets/img/series-1.jpg", "assets/img/series-2.jpg", "assets/img/series-3.jpg"], image_sources
+    assert image_sources == ["assets/img/anime-v51/series-1.webp", "assets/img/anime-v51/series-2.webp", "assets/img/anime-v51/series-3.webp"], image_sources
 
     # Série 1: lista compacta, player único, sem download/compartilhamento direto, busca e progresso por ID estável.
     page.locator('button[data-series-id="1"]').click()
@@ -261,6 +261,42 @@ with sync_playwright() as p:
     assert reduced.locator("#episodeIndex .episode-row").count() == 21
     assert "nodownload" in (reduced.locator("#seriesAudio").get_attribute("controlsList") or "")
     reduced_context.close()
+
+    # Compact v5.1 artwork: actual images, responsive cards, and expanded PSP.
+    art_context = browser.new_context(viewport={"width": 1365, "height": 900})
+    art_page = art_context.new_page()
+    authorize(art_page)
+    art_page.locator("button[data-series-id='3']").click()
+    art_page.wait_for_selector("#pspGrid .psp-card")
+    assert art_page.locator(".series-card img").count() == 3
+    assert art_page.locator("#pspGrid .psp-card img").count() == 10
+    art_page.evaluate("""() => document.querySelectorAll('.series-card img,.psp-card img').forEach(img => img.loading='eager')""")
+    art_page.wait_for_function("""() => [...document.querySelectorAll('.series-card img,.psp-card img')].every(img => img.complete && img.naturalWidth>0 && img.currentSrc.includes('/anime-v51/'))""", timeout=20000)
+    for width in (320, 360, 390, 768, 1024, 1365, 1920):
+        art_page.set_viewport_size({"width": width, "height": 900})
+        art_page.wait_for_timeout(100)
+        sizes = art_page.evaluate("""() => {
+          const arts = [...document.querySelectorAll('.series-card .series-media,.psp-card .psp-media')];
+          const cards = [...document.querySelectorAll('.series-card,.psp-card')];
+          return {
+            images: arts.length,
+            maxWidth: Math.max(...arts.map(e => e.getBoundingClientRect().width)),
+            overflow: cards.filter(e => e.scrollWidth > e.clientWidth+1).length,
+            seriesCols: getComputedStyle(document.querySelector('.series-grid')).gridTemplateColumns.split(' ').length,
+            pspCols: getComputedStyle(document.querySelector('.psp-grid')).gridTemplateColumns.split(' ').length
+          };
+        }""")
+        expected_cols = 1 if width < 700 else 2 if width < 1040 else 3
+        assert sizes["images"] == 13 and sizes["overflow"] == 0, (width, sizes)
+        assert 70 <= sizes["maxWidth"] <= 120, (width, sizes)
+        assert sizes["seriesCols"] == expected_cols and sizes["pspCols"] == expected_cols, (width, sizes)
+        art_page.locator("#pspGrid .psp-card-toggle").first.click()
+        assert art_page.locator("#pspGrid .psp-card-details").first.is_visible()
+        expanded = art_page.locator("#pspGrid .psp-card .psp-media").first.bounding_box()
+        assert expanded and expanded["width"] <= 191 and expanded["height"] <= 120, (width, expanded)
+        art_page.locator("#pspGrid .psp-card-toggle").first.click()
+    art_context.close()
+    print("PASS: v5.1 — 13 ilustrações locais carregadas; 7 larguras, 320–1920 px; cards PSP expandidos; miniaturas compactas.")
 
     assert not errors, errors
     browser.close()

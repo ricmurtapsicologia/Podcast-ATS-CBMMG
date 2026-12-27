@@ -14,7 +14,7 @@ assets_css = (ROOT / "assets-v4.css").read_text(encoding="utf-8")
 a11y = (ROOT / "a11y-v4.js").read_text(encoding="utf-8")
 cards = json.loads((ROOT / "psp-cards.json").read_text(encoding="utf-8"))
 
-CORE_RELEASE = "gav-learning-v5-20261226-r3"
+CORE_RELEASE = "gav-learning-v5-20261227-r4"
 LEGACY_RELEASE = "gav-learning-v4-20260902"
 release_match = re.search(r'<meta name="gav-release" content="([^"]+)"', index)
 assert release_match, "meta gav-release ausente"
@@ -29,9 +29,9 @@ assert 'podcast-auth.js?v=20261226-gav-v5-r3' in index
 assert manifest.count('assets/audio/serie-1/a1-') == 21
 assert manifest.count('assets/audio/serie-2/a2-') == 14
 assert 'kind:"psp", status:"available"' in manifest
-assert 'assets/img/series-1.jpg' in manifest
-assert 'assets/img/series-2.jpg' in manifest
-assert 'assets/img/series-3.jpg' in manifest
+assert 'assets/img/anime-v51/series-1.webp' in manifest
+assert 'assets/img/anime-v51/series-2.webp' in manifest
+assert 'assets/img/anime-v51/series-3.webp' in manifest
 assert 'assets/img/hero.jpg' in assets_css
 
 assert "const SERIES=" not in app
@@ -46,9 +46,21 @@ assert f"player-v5.js?v={CORE_RELEASE}" in index
 assert f"learning-v5.js?v={CORE_RELEASE}" in index
 assert (ROOT/"learning-v5.js").is_file()
 assert 'id="studyProgress"' in index and 'id="studyResume"' in index
+art = ROOT / "assets" / "img" / "anime-v51"
 for series in range(1,4):
-    for width in (480,960):
-        assert (ROOT/"assets"/"img"/f"serie{series}-{width}.webp").stat().st_size > 1000
+    for suffix in ("", "-small"):
+        path = art / f"series-{series}{suffix}.webp"
+        assert path.stat().st_size > 1000 and path.stat().st_size < 100_000
+        assert path.read_bytes()[8:12] == b"WEBP"
+
+assert len({card["image"] for card in cards}) == 10
+for n, card in enumerate(cards, 1):
+    assert card["image"] == f"assets/img/anime-v51/psp-{n:02d}.webp"
+    path = ROOT / card["image"]
+    assert 1000 < path.stat().st_size < 75_000
+    assert path.read_bytes()[8:12] == b"WEBP"
+    assert card["alt"].strip()
+assert sum(p.stat().st_size for p in art.glob("*.webp")) < 750_000
 
 assert len(cards) == 10
 assert "N2" not in index
@@ -63,7 +75,7 @@ assert "has-progress" in learning
 assert 'role", "progressbar"' in a11y
 assert 'aria-valuenow' in a11y
 
-for asset in ("hero.jpg", "series-1.jpg", "series-2.jpg", "series-3.jpg"):
+for asset in ("hero.jpg",):
     path = ROOT / "assets" / "img" / asset
     assert path.exists() and path.stat().st_size > 1000, f"asset local ausente: {path}"
 

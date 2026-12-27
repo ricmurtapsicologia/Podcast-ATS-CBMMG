@@ -35,7 +35,7 @@
     const detailsId = `psp-detail-${pad(index + 1)}`;
     return `<article class="psp-card${state.completed ? " is-complete" : ""}" data-psp-id="${id}">
       <button class="psp-card-toggle" type="button" aria-expanded="false" aria-controls="${detailsId}">
-        <div class="psp-media"><img src="${card.image}" alt="${card.alt}" loading="lazy" decoding="async"></div>
+        <div class="psp-media"><img src="${card.image}" alt="${card.alt}" width="480" height="300" loading="lazy" decoding="async"></div>
         <div class="psp-summary">
           <div class="psp-top"><span class="psp-step">Card ${card.n} • ${card.phase}</span><span class="psp-tag">${card.tag}</span></div>
           <h3>${card.title}</h3>

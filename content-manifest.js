@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const RELEASE = "gav-learning-v5-20261226-r3";
+  const RELEASE = "gav-learning-v5-20261227-r4";
 
   const s1 = [
     ["a1-001","A1 001","Abordagem Técnica - comunicação que salva!","assets/audio/serie-1/a1-001-n3.mp3?v=n3-ptbr-native-20260901"],
@@ -53,19 +53,19 @@
         id:"1", slug:"serie-1", kind:"audio", status:"available",
         title:"Abordagem Técnica: comunicação que salva", shortTitle:"Abordagem Técnica",
         description:"Episódios voltados à comunicação operacional, aproximação, escuta e ferramentas de diálogo em ATS.",
-        image:"assets/img/series-1.jpg", imageWebp:"assets/img/serie1-960.webp", imageSmall:"assets/img/serie1-480.webp", alt:"Cena editorial sobre comunicação e escuta em contexto de emergência", items:Object.freeze(s1)
+        image:"assets/img/anime-v51/series-1.webp", imageWebp:"assets/img/anime-v51/series-1.webp", imageSmall:"assets/img/anime-v51/series-1-small.webp", alt:"Bombeiro militar do CBMMG de uniforme laranja e capacete dialoga com uma pessoa em crise, em cena desenhada.", items:Object.freeze(s1)
       }),
       Object.freeze({
         id:"2", slug:"serie-2", kind:"audio", status:"available",
         title:"Engrenagens do comportamento suicida", shortTitle:"Engrenagens do comportamento",
         description:"Conteúdos de apoio para compreensão de fatores psicológicos, sociais e clínicos associados ao sofrimento em crise.",
-        image:"assets/img/series-2.jpg", imageWebp:"assets/img/serie2-960.webp", imageSmall:"assets/img/serie2-480.webp", alt:"Cena editorial sobre a complexidade do sofrimento e da saúde mental", items:Object.freeze(s2)
+        image:"assets/img/anime-v51/series-2.webp", imageWebp:"assets/img/anime-v51/series-2.webp", imageSmall:"assets/img/anime-v51/series-2-small.webp", alt:"Ilustração editorial de um cérebro humano com ramificações de neurônios e conexões douradas.", items:Object.freeze(s2)
       }),
       Object.freeze({
         id:"3", slug:"serie-3", kind:"psp", status:"available",
         title:"Primeiros Socorros Psicológicos no Trabalho", shortTitle:"Primeiros Socorros Psicológicos",
         description:"Trilha baseada em PSP da OMS, adaptada à prevenção em saúde mental, apoio entre pares e autocuidado em profissionais de segurança e emergência.",
-        image:"assets/img/series-3.jpg", imageWebp:"assets/img/serie3-960.webp", imageSmall:"assets/img/serie3-480.webp", alt:"Profissionais reunidos em cena editorial de apoio entre pares", itemCount:10
+        image:"assets/img/anime-v51/series-3.webp", imageWebp:"assets/img/anime-v51/series-3.webp", imageSmall:"assets/img/anime-v51/series-3-small.webp", alt:"Dois bombeiros militares do CBMMG de uniforme laranja conversam em ambiente reservado do quartel.", itemCount:10
       })
     ])
   });
