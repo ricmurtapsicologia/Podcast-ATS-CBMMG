@@ -118,3 +118,48 @@
 .learning-details [role=group]{display:flex;gap:.5rem;flex-wrap:wrap}
 .hero .hero-inner{padding-block:clamp(1rem,3vw,3rem)}
 @media(max-width:640px){.hero .hero-inner{padding-block:1.3rem}.hero{min-height:0}.hero .hero-title{font-size:clamp(1.9rem,8vw,3rem)}.hero .hero-text{font-size:.94rem;line-height:1.45}.study-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.12rem;padding:.35rem}.study-nav a{justify-content:center;text-align:center;padding:.4rem .1rem;font-size:.83rem}.study-panel{padding:1rem}.study-history,.learning-details{padding:.65rem}.player-actions .text-action{min-height:44px}}
+
+
+/* GAV v5.1 — compact anime editorial cards; artwork remains legible on small screens. */
+.series-grid{grid-template-columns:minmax(0,1fr);gap:12px;align-items:stretch}
+.series-card{display:grid;grid-template-columns:clamp(88px,22vw,108px) minmax(0,1fr);align-items:start;gap:12px;padding:12px;width:100%;min-width:0;max-width:none;margin:0;border-radius:16px}
+.series-card .series-media{width:100%;aspect-ratio:2/3;align-self:start;overflow:hidden;border-radius:9px}
+.series-card .series-media img,.series-card[data-series="3"] .series-media img{object-position:center;object-fit:cover}
+.series-card .series-badge{position:static;align-self:flex-start;display:inline-block;padding:0;border:0;background:none;backdrop-filter:none;font-size:10px;letter-spacing:.07em}
+.series-card .series-body{min-width:0;align-self:stretch;gap:8px;padding:0}
+.series-card .series-body h3{font-size:clamp(16px,1.5vw,18px);line-height:1.24;overflow-wrap:anywhere}
+.series-card .series-body p{font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+.series-card .series-meta{gap:5px;margin-top:0}
+.series-card .series-meta .pill{font-size:11px;padding:5px 7px}
+.series-card .series-actions{padding-top:3px}
+.series-card .series-actions .btn{width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:center}
+.psp-grid{grid-template-columns:minmax(0,1fr);gap:12px}
+.psp-card{margin:0;width:100%;max-width:none;min-width:0;border-radius:14px}
+.psp-card-toggle,.psp-card.is-open .psp-card-toggle{display:grid;grid-template-columns:clamp(82px,25vw,118px) minmax(0,1fr);align-items:start;gap:10px;padding:10px}
+.psp-card .psp-media,.psp-card.is-open .psp-media{width:100%;height:auto;min-height:0;aspect-ratio:16/10;align-self:start;border:0;border-radius:8px}
+.psp-card .psp-summary,.psp-card.is-open .psp-summary{gap:7px;padding:0;min-width:0;align-content:start}
+.psp-card .psp-summary h3,.psp-card.is-open .psp-summary h3{font-size:16px;line-height:1.3;overflow-wrap:anywhere}
+.psp-card .psp-top{flex-wrap:wrap;justify-content:flex-start;gap:5px}
+.psp-card .psp-step{font-size:10px;letter-spacing:.035em}
+.psp-card .psp-tag{font-size:10px;padding:3px 6px}
+.psp-card .psp-summary-meta{gap:6px;justify-content:flex-start}
+.psp-card .psp-summary-meta .psp-open-label{width:100%;margin:0;justify-content:space-between;text-align:left}
+.psp-card .psp-summary-meta .psp-open-label span{flex:0 0 28px}
+.psp-card .psp-audio-chip,.psp-card .psp-card-state{font-size:10.5px;padding:4px 6px}
+@media(min-width:700px){
+  .series-grid,.psp-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .series-card{grid-template-columns:108px minmax(0,1fr)}
+  .psp-card-toggle{grid-template-columns:112px minmax(0,1fr)}
+  .psp-card.is-open .psp-card-toggle{grid-template-columns:clamp(118px,17vw,190px) minmax(0,1fr);align-items:center;padding:14px}
+}
+@media(min-width:1040px){
+  .series-grid,.psp-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .series-card{grid-template-columns:112px minmax(0,1fr)}
+  .psp-card-toggle{grid-template-columns:106px minmax(0,1fr)}
+}
+@media(max-width:359px){
+  .series-card{grid-template-columns:80px minmax(0,1fr);gap:8px;padding:9px}
+  .series-card .series-actions .btn{padding-inline:8px;font-size:12.5px}
+  .psp-card-toggle,.psp-card.is-open .psp-card-toggle{grid-template-columns:76px minmax(0,1fr);gap:8px;padding:8px}
+  .psp-card .psp-summary h3,.psp-card.is-open .psp-summary h3{font-size:15px}
+}

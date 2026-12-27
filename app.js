@@ -210,8 +210,9 @@
       card.className = "series-card";
       card.dataset.series = series.id;
       card.innerHTML = `
-        <div class="series-media"><picture>${series.imageWebp ? `<source type="image/webp" srcset="${series.imageSmall} 480w, ${series.imageWebp} 960w" sizes="(max-width: 640px) 100vw, 33vw">` : ""}<img src="${series.image}" alt="${series.alt}" loading="lazy" decoding="async"></picture><span class="series-badge">Série ${series.id}</span></div>
+        <div class="series-media"><picture>${series.imageWebp ? `<source type="image/webp" srcset="${series.imageSmall} 192w, ${series.imageWebp} 384w" sizes="(max-width: 359px) 80px, (max-width: 699px) 94px, 112px">` : ""}<img src="${series.image}" alt="${series.alt}" width="384" height="576" loading="lazy" decoding="async"></picture></div>
         <div class="series-body">
+          <span class="series-badge">Série ${series.id}</span>
           <h3>${series.title}</h3>
           <p>${series.description}</p>
           <div class="series-meta"><span class="pill ${status.className}">${status.label}</span><span class="pill">${progressText}</span></div>
