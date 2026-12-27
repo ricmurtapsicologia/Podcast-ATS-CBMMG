@@ -118,7 +118,7 @@ with sync_playwright() as p:
     assert page.locator(".series-card").count() == 3
     assert page.locator("#heroPrimary").inner_text().strip() == "Explorar as séries"
     image_sources = page.locator(".series-card img").evaluate_all("els => els.map(el => el.getAttribute('src'))")
-    assert image_sources == ["assets/img/series-1.jpg", "assets/img/series-2.jpg", "assets/img/series-3.jpg"], image_sources
+    assert image_sources == ["assets/img/anime-v51/series-1.webp", "assets/img/anime-v51/series-2.webp", "assets/img/anime-v51/series-3.webp"], image_sources
 
     # Série 1: lista compacta, player único, sem download/compartilhamento direto, busca e progresso por ID estável.
     page.locator('button[data-series-id="1"]').click()
